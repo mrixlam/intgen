@@ -20,6 +20,7 @@ Date: November 2025
 """
 
 import datetime
+import numpy as np
 from typing import Set, Iterable, Any, Sequence, Optional
 
 from intgen.utils import datetime_to_string, write_intermediate_data, intdate_to_string, debug
@@ -178,11 +179,28 @@ class IntProcessor:
                 else:
                     hdate = int(f.variables['utc_date'][idx])
                     hdate = intdate_to_string(hdate)
+
                 print('    Converting ' + v.outVarName + ' at ' + hdate)
+
                 map_source = 'ERA5 reanalysis grid          '
-                units = f.variables[v.ERA5name].units
-                desc = f.variables[v.ERA5name].long_name
-                field_arr = f.variables[v.ERA5name][idx, :]
+                varobj = None
+
+                try:
+                    varobj = f.variables.get(v.ERA5name) if hasattr(f.variables, 'get') else f.variables[v.ERA5name]
+                except Exception:
+                    varobj = None
+
+                if varobj is None:
+                    debug('Variable %s not present in file %s; skipping', v.ERA5name, e5filename)
+                    continue
+
+                units = getattr(varobj, 'units', '')
+                desc = getattr(varobj, 'long_name', '')
+
+                try:
+                    field_arr = varobj[idx, :]
+                except Exception:
+                    field_arr = varobj[idx]
                 proj = v.mapProj
 
                 self._process_level_or_surface_field(intfile, v, field_arr, f, idx,
@@ -212,8 +230,18 @@ class IntProcessor:
         Returns:
             None: Performs writes and triggers diagnostics as side-effects.
         """
-        if field_arr.ndim == 2:
-            slab = field_arr
+        arr = np.asarray(field_arr)
+
+        if arr.ndim == 0:
+            slab = arr.reshape((1, 1))
+        elif arr.ndim == 1:
+            slab = arr.reshape((1, arr.shape[0]))
+        elif arr.ndim == 2:
+            slab = arr
+        else:
+            slab = None
+
+        if slab is not None:
             xlvl = 200100.0
             if var.outVarName == 'SOILGEO':
                 xlvl = 1.0
