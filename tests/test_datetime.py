@@ -19,7 +19,7 @@ def test_string_to_yyyymmddhh_dashed():
     by the CLI. Ensure the parser returns the correct integer tuple.
     """
 
-    yyyy, mm, dd, hh = SpecDateTime.string_to_yyyymmddhh('2025-11-26_12')
+    yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components('2025-11-26_12')
     assert (yyyy, mm, dd, hh) == (2025, 11, 26, 12)
 
 
@@ -29,7 +29,7 @@ def test_string_to_yyyymmddhh_compact():
     identically to the dashed representation.
     """
 
-    yyyy, mm, dd, hh = SpecDateTime.string_to_yyyymmddhh('2025112612')
+    yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components('2025112612')
     assert (yyyy, mm, dd, hh) == (2025, 11, 26, 12)
 
 
@@ -39,7 +39,7 @@ def test_string_to_yyyymmddhh_date_only():
     hour zero to indicate the start of the day.
     """
 
-    yyyy, mm, dd, hh = SpecDateTime.string_to_yyyymmddhh('20251126')
+    yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components('20251126')
     assert (yyyy, mm, dd, hh) == (2025, 11, 26, 0)
 
 

@@ -17,8 +17,9 @@ Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
 Date: November 2025
 """
 
-from .base import ProductDiagnostic
 from typing import Any, Union
+from .base import ProductDiagnostic
+from intgen.core.constants import SURFACE_SENTINEL
 
 
 class DiagHGT(ProductDiagnostic):
@@ -30,7 +31,7 @@ class DiagHGT(ProductDiagnostic):
     shared `write_result` helper. Centralizing the conversion and write
     logic ensures consistent metadata and simplifies unit testing.
     """
-    def process(self, field: str, xlvl: Union[float, int], proj: Any, hdate: str, slab: Any, intfile: Any) -> None:
+    def process(self, field_name: str, level: Union[float, int], projection: Any, header_date: str, data_slab: Any, intermediate_file: Any) -> None:
         """
         When the incoming `field` is a geopotential-type variable this
         method converts the provided 2-D slab from geopotential
@@ -51,13 +52,13 @@ class DiagHGT(ProductDiagnostic):
         Returns:
             None
         """
-        if field == 'GEOPT':
-            print('Computing GHT at ', xlvl)
-            self.write_result(intfile, slab / 9.81, xlvl, proj, 'GHT', hdate, 'm', 'Geopotential height')
+        if field_name == 'GEOPT':
+            print('Computing GHT at', level)
+            self.write_result(intermediate_file, data_slab / 9.81, level, projection, 'GHT', header_date, 'm', 'Geopotential height')
 
-        elif field == 'SOILGEO':
+        elif field_name == 'SOILGEO':
             print('Computing SOILHGT')
-            self.write_result(intfile, slab / 9.81, 200100.0, proj, 'SOILHGT', hdate, 'm', 'Geopotential height')
+            self.write_result(intermediate_file, data_slab / 9.81, SURFACE_SENTINEL, projection, 'SOILHGT', header_date, 'm', 'Geopotential height')
 
         else:
             return

@@ -48,7 +48,7 @@ class DiagPRES(ProductDiagnostic):
         """
         super().__init__(product_name=product_name, map_source=map_source)
 
-    def process(self, field: str, xlvl: float, proj: object, hdate: str, slab: object, intfile: object) -> None:
+    def process(self, field_name: str, level: float, projection: object, header_date: str, data_slab: object, intermediate_file: object) -> None:
         """
         When `field` matches one of the registered model-level inputs this
         method constructs a derived variable name prefixed with `ML_` and
@@ -69,5 +69,5 @@ class DiagPRES(ProductDiagnostic):
         Returns:
             None
         """
-        if field in ('TT', 'SPECHUMD'):
-            self.write_result(intfile, slab, xlvl, proj, 'ML_'+field, hdate, 'unit', 'Model-level derived')
+        if field_name in ('TT', 'SPECHUMD'):
+            self.write_result(intermediate_file, data_slab, level, projection, 'ML_'+field_name, header_date, 'unit', 'Model-level derived')

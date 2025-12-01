@@ -24,6 +24,7 @@ import math
 import numpy as np
 from typing import Any, Dict, Tuple, Union
 from .base import ProductDiagnostic
+from intgen.core.constants import SURFACE_SENTINEL
 
 
 class DiagRH(ProductDiagnostic):
@@ -56,7 +57,7 @@ class DiagRH(ProductDiagnostic):
         super().__init__(product_name=product_name, map_source=map_source)
         self.savefields: Dict[Tuple[str, float], np.ndarray] = {}
 
-    def liquidSaturationVaporMixRatio(self, t: np.ndarray, p: Union[float, np.ndarray]) -> np.ndarray:
+    def liquid_saturation_vapor_mix_ratio(self, t: np.ndarray, p: Union[float, np.ndarray]) -> np.ndarray:
         """
         Using the Murphy & Koop (2005) formulation this helper computes
         saturation vapor pressure (Pa) and converts it to a saturation
@@ -100,13 +101,13 @@ class DiagRH(ProductDiagnostic):
         mixRatioESL = eps * e_safe / (p_arr - e_safe)
         return mixRatioESL
 
-    def process(self, field: str, xlvl: float, proj: Any, hdate: str, slab: np.ndarray, intfile: Any) -> None:
+    def process(self, field_name: str, level: float, projection: Any, header_date: str, data_slab: np.ndarray, intermediate_file: Any) -> None:
         """
         The method accepts incoming 2-D slabs for temperature (`TT`) or
         specific humidity (`SPECHUMD`) and buffers them keyed by vertical
         level. When both a temperature and humidity slab are present for
         the same level it computes saturation mixing ratio (via
-        `liquidSaturationVaporMixRatio`), converts specific humidity to
+        `liquid_saturation_vapor_mix_ratio`), converts specific humidity to
         mixing ratio, computes percentage relative humidity, writes the
         result via the shared `write_result` helper, and clears buffered
         storage for that level.
@@ -122,20 +123,20 @@ class DiagRH(ProductDiagnostic):
         Returns:
             None
         """
-        if field == 'SPECHUMD':
-            self.savefields[('q', xlvl)] = slab
-        elif field == 'TT' and not math.isclose(xlvl, 200100.0):
-            self.savefields[('tt', xlvl)] = slab
+        if field_name == 'SPECHUMD':
+            self.savefields[('q', level)] = data_slab
+        elif field_name == 'TT' and not math.isclose(level, SURFACE_SENTINEL):
+            self.savefields[('tt', level)] = data_slab
         else:
             return
 
-        if ('tt', xlvl) in self.savefields and ('q', xlvl) in self.savefields:
-            print('Computing RH at ' + str(xlvl))
-            mixRatioESL = self.liquidSaturationVaporMixRatio(self.savefields[('tt', xlvl)], xlvl)
-            mixRatioWaterVapor = self.savefields[('q', xlvl)] / (1.0 - self.savefields[('q', xlvl)])
-            rh = 100.0 * mixRatioWaterVapor / mixRatioESL
+        if ('tt', level) in self.savefields and ('q', level) in self.savefields:
+            print('Computing RH at', level)
+            mix_ratio_esl = self.liquid_saturation_vapor_mix_ratio(self.savefields[('tt', level)], level)
+            mix_ratio_water_vapor = self.savefields[('q', level)] / (1.0 - self.savefields[('q', level)])
+            rh = 100.0 * mix_ratio_water_vapor / mix_ratio_esl
 
-            self.write_result(intfile, rh, xlvl, proj, 'RH', hdate, '%', 'Relative humidity')
+            self.write_result(intermediate_file, rh, level, projection, 'RH', header_date, '%', 'Relative humidity')
 
-            del self.savefields[('tt', xlvl)]
-            del self.savefields[('q', xlvl)]
+            del self.savefields[('tt', level)]
+            del self.savefields[('q', level)]

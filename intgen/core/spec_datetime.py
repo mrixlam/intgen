@@ -68,7 +68,7 @@ class SpecDateTime:
         return '{:04d}-{:02d}-{:02d}_{:02d}'.format(dt.year, dt.month, dt.day, dt.hour)
 
     @staticmethod
-    def string_to_yyyymmddhh(s: str) -> Tuple[int, int, int, int]:
+    def parse_compact_to_components(s: str) -> Tuple[int, int, int, int]:
         """
         Accepts strings in the canonical 'YYYY-MM-DD_HH' form as well as
         digit-only variants (e.g., 'YYYYMMDDHH' or 'YYYYMMDD'). Returns a
@@ -82,34 +82,34 @@ class SpecDateTime:
             Tuple[int, int, int, int]: Tuple `(year, month, day, hour)` parsed from `s`.
         """
         if '-' in s:
-            tmp = s.split('-')
-            yyyy = int(tmp[0])
-            mm = int(tmp[1])
-            ddhh = tmp[2]
-            dd = int(ddhh.split('_')[0])
-            hh = int(ddhh.split('_')[1])
-            return yyyy, mm, dd, hh
+            parts = s.split('-')
+            year = int(parts[0])
+            month = int(parts[1])
+            day_and_hour = parts[2]
+            day = int(day_and_hour.split('_')[0])
+            hour = int(day_and_hour.split('_')[1])
+            return year, month, day, hour
 
         digits = ''.join(ch for ch in s if ch.isdigit())
 
         if len(digits) >= 10:
-            yyyy = int(digits[0:4])
-            mm = int(digits[4:6])
-            dd = int(digits[6:8])
-            hh = int(digits[8:10])
-            return yyyy, mm, dd, hh
+            year = int(digits[0:4])
+            month = int(digits[4:6])
+            day = int(digits[6:8])
+            hour = int(digits[8:10])
+            return year, month, day, hour
 
         if len(digits) == 8:
-            yyyy = int(digits[0:4])
-            mm = int(digits[4:6])
-            dd = int(digits[6:8])
-            hh = 0
-            return yyyy, mm, dd, hh
+            year = int(digits[0:4])
+            month = int(digits[4:6])
+            day = int(digits[6:8])
+            hour = 0
+            return year, month, day, hour
 
         raise ValueError(f"Unrecognized time string format: {s}")
 
     @staticmethod
-    def parse_compact(s: str) -> datetime.datetime:
+    def compact_string_to_datetime(s: str) -> datetime.datetime:
         """
         This helper accepts canonical compact strings (e.g. 'YYYY-MM-DD_HH')
         and returns a `datetime.datetime` constructed from the parsed
@@ -123,11 +123,11 @@ class SpecDateTime:
         Returns:
             datetime.datetime: Timezone-naive `datetime` for the parsed hour.
         """
-        yyyy, mm, dd, hh = SpecDateTime.string_to_yyyymmddhh(s)
+        yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components(s)
         return datetime.datetime(yyyy, mm, dd, hh)
 
     @staticmethod
-    def now_utc() -> datetime.datetime:
+    def current_utc_datetime() -> datetime.datetime:
         """
         This convenience wrapper centralizes access to the current UTC time
         and returns a timezone-aware `datetime` with `datetime.timezone.utc`.

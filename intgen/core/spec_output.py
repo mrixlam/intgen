@@ -22,11 +22,14 @@ Date: November 2025
 from __future__ import annotations
 
 import os
-import struct
 import math
+import struct
 import numpy as np
 from enum import Enum
+from numpy.typing import NDArray
 from typing import Any, Iterable, Sequence, Optional, Union, BinaryIO
+
+from ..projection import Projection, StartLocation
 
 
 class StructFormats(Enum):
@@ -72,7 +75,7 @@ class StructEndian(Enum):
     LITTLE = "<"
 
 
-def fortran_record_size(data: Sequence, fmt: Union[StructFormats, Sequence[StructFormats]]) -> int:
+def fortran_record_size(data: Union[Sequence[Any], NDArray[Any]], fmt: Union[StructFormats, Sequence[StructFormats]]) -> int:
     """
     The function accepts either a single `StructFormats` value or a
     parallel sequence of format codes. It correctly handles variable-length
@@ -86,39 +89,43 @@ def fortran_record_size(data: Sequence, fmt: Union[StructFormats, Sequence[Struc
     Returns:
         int: Total number of bytes required to represent the payload.
     """
-    sizeBytes = 0
-    isIter = isinstance(fmt, Iterable)
+    total_bytes = 0
+    is_iterable = isinstance(fmt, Iterable)
     fmt_code: Optional[str] = None
 
-    if isIter:
+    if is_iterable:
         if len(fmt) != len(data):
             raise Exception("Mismatch size of struct format and data")
     else:
         fmt_code = fmt.value
 
-    if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value or isIter:
-        for i, elem in enumerate(data):
-            if isIter:
+    if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value or is_iterable:
+        for i, element in enumerate(data):
+            if is_iterable:
                 fmt_code = fmt[i].value
 
             count = ""
-            if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value:
-                count = str(len(elem))
 
-            sizeBytes += struct.calcsize(count + (fmt_code or ''))
+            if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value:
+                count = str(len(element))
+
+            total_bytes += struct.calcsize(count + (fmt_code or ''))
     else:
-        totalElems = len(data)
+        total_elems = len(data)
+
         if np is not None and isinstance(data, np.ndarray):
-            totalElems = data.size
+            total_elems = data.size
+
         if not fmt_code:
             raise ValueError("Invalid format code for scalar data")
-        sizeBytes += struct.calcsize(fmt_code) * totalElems
 
-    return sizeBytes
+        total_bytes += struct.calcsize(fmt_code) * total_elems
+
+    return total_bytes
 
 
 def write_fortran_unformatted_record(
-    data: Sequence,
+    data: Union[Sequence[Any], NDArray[Any]],
     filename: Optional[str] = None,
     file: Optional[BinaryIO] = None,
     endian: StructEndian = StructEndian.BIG,
@@ -148,56 +155,62 @@ def write_fortran_unformatted_record(
     elif file is None:
         raise ValueError("No filename or file handle provided")
 
-    sizeBytes = fortran_record_size(data, fmt)
-    file.write(struct.pack(endian.value + StructFormats.UINT32.value, sizeBytes))
-    isIter = isinstance(fmt, Iterable)
-    fmt_code = None
+    payload_size = fortran_record_size(data, fmt)
 
-    if not isIter:
+    try:
+        fmt_repr = fmt if isinstance(fmt, Iterable) else fmt.value
+    except Exception:
+        fmt_repr = str(fmt)
+
+    # print(f'[intgen-debug] write_fortran_unformatted_record: payload_size={payload_size} fmt={fmt_repr}')
+
+    file.write(struct.pack(endian.value + StructFormats.UINT32.value, payload_size))
+    is_iterable = isinstance(fmt, Iterable)
+    fmt_code: Optional[str] = None
+
+    if not is_iterable:
         fmt_code = fmt.value
 
-    if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value or isIter:
-        for i, elem in enumerate(data):
-            if isIter:
+    if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value or is_iterable:
+        for i, element in enumerate(data):
+            if is_iterable:
                 fmt_code = fmt[i].value
 
-            if isinstance(elem, str):
-                fmt_str = endian.value + str(len(elem)) + (fmt_code or '')
-                file.write(struct.pack(fmt_str, elem.encode('utf-8')))
+            current_fmt: str = fmt_code if fmt_code is not None else ''
+
+            if isinstance(element, str):
+                pack_fmt = endian.value + str(len(element)) + current_fmt
+                file.write(struct.pack(pack_fmt, element.encode('utf-8')))
             else:
-                file.write(struct.pack(endian.value + (fmt_code or ''), elem))
+                file.write(struct.pack(endian.value + current_fmt, element))
     else:
         if np is not None and isinstance(data, np.ndarray):
             dtype_sub = fmt.to_dtype()
+
             if not dtype_sub:
                 raise ValueError('Format does not map to a numpy dtype')
-            dtype_str = endian.value + dtype_sub
+
+            assert dtype_sub is not None
+
+            dtype_sub_str: str = dtype_sub
+            dtype_str = endian.value + dtype_sub_str
             arr_bytes = np.asfortranarray(data, dtype=dtype_str).tobytes()
             file.write(arr_bytes)
         else:
             if not fmt_code:
                 raise ValueError('Invalid format code for packing scalar sequence')
-            baseStruct = struct.Struct(endian.value + str(len(data)) + fmt_code)
-            file.write(baseStruct.pack(*data))
 
-    file.write(struct.pack(endian.value + StructFormats.UINT32.value, sizeBytes))
+            assert fmt_code is not None
+
+            fmt_code_str: str = fmt_code
+            base_struct = struct.Struct(endian.value + str(len(data)) + fmt_code_str)
+            file.write(base_struct.pack(*data))
+
+    file.write(struct.pack(endian.value + StructFormats.UINT32.value, payload_size))
 
     if filename is not None:
         file.close()
     return 0
-
-
-class Projections(Enum):
-    LATLON = 0
-    LC = 1
-    PS = 2
-    PS_WGS84 = 102
-    MERC = 3
-    GAUSS = 4
-    CYL = 5
-    CASSINI = 6
-    ALBERS_NAD83 = 105
-    ROTLL = 203
 
 
 class BinaryWriter:
@@ -225,11 +238,13 @@ class BinaryWriter:
         """
         self.prefix = prefix
         self.datestr = datestr
-        filename = prefix.strip() + ":" + datestr.strip()
+        out_filename = prefix.strip() + ":" + datestr.strip()
+
         if outdir:
             os.makedirs(outdir, exist_ok=True)
-            filename = os.path.join(outdir, os.path.basename(filename))
-        self.file = open(filename, "wb")
+            out_filename = os.path.join(outdir, os.path.basename(out_filename))
+
+        self.file_handle = open(out_filename, "wb")
 
     def close(self) -> None:
         """
@@ -243,7 +258,7 @@ class BinaryWriter:
             None: Closes the underlying file handle if possible.
         """
         try:
-            self.file.close()
+            self.file_handle.close()
         except Exception:
             pass
 
@@ -252,28 +267,28 @@ class BinaryWriter:
         version: int,
         nx: int,
         ny: int,
-        iproj: Projections,
-        xfcst: float,
-        xlvl: float,
-        startlat: float,
-        startlon: float,
-        starti: float,
-        startj: float,
-        deltalat: float,
-        deltalon: float,
-        dx: float,
-        dy: float,
-        xlonc: float,
-        truelat1: float,
-        truelat2: float,
+        projection_input: object,
+        forecast_lead: float,
+        level_value: float,
+        start_latitude: float,
+        start_longitude: float,
+        start_i_index: float,
+        start_j_index: float,
+        delta_latitude: float,
+        delta_longitude: float,
+        grid_dx: float,
+        grid_dy: float,
+        central_longitude: float,
+        true_latitude1: float,
+        true_latitude2: float,
         earth_radius: float,
-        is_wind_grid_rel: int,
-        field: str,
-        hdate: str,
+        wind_grid_relative_flag: int,
+        field_code: str,
+        header_date: str,
         units: str,
         map_source: str,
-        desc: str,
-        slab: Any,
+        description: str,
+        data_slab: Any,
     ) -> int:
         """
         This method composes the WPS primary header and projection-specific
@@ -286,63 +301,83 @@ class BinaryWriter:
             version (int): WPS binary format version (e.g. 5).
             nx (int): Number of grid points in x-direction.
             ny (int): Number of grid points in y-direction.
-            iproj (Projections): Projection enum indicating grid type.
-            xfcst (float): Forecast lead time value.
-            xlvl (float): Vertical level value.
-            startlat (float): Starting latitude for the grid/projection.
-            startlon (float): Starting longitude for the grid/projection.
-            starti (float): Starting I index (1.0 for SW corner semantics).
-            startj (float): Starting J index.
-            deltalat (float): Latitude increment.
-            deltalon (float): Longitude increment.
-            dx (float): Grid spacing in x for projected grids.
-            dy (float): Grid spacing in y for projected grids.
-            xlonc (float): Central longitude used by some projections.
-            truelat1 (float): First true latitude parameter.
-            truelat2 (float): Second true latitude parameter.
+            projection_input (object): Either a `Projection` instance or a legacy
+                numeric/enum code (int/str) which will be mapped to a
+                `Projection` via `projection_mapping`.
+            forecast_lead (float): Forecast lead time value.
+            level_value (float): Vertical level value.
+            start_latitude (float): Starting latitude for the grid/projection.
+            start_longitude (float): Starting longitude for the grid/projection.
+            start_i_index (float): Starting I index (1.0 for SW corner semantics).
+            start_j_index (float): Starting J index.
+            delta_latitude (float): Latitude increment.
+            delta_longitude (float): Longitude increment.
+            grid_dx (float): Grid spacing in x for projected grids.
+            grid_dy (float): Grid spacing in y for projected grids.
+            central_longitude (float): Central longitude used by some projections.
+            true_latitude1 (float): First true latitude parameter.
+            true_latitude2 (float): Second true latitude parameter.
             earth_radius (float): Earth radius used for projection math.
-            is_wind_grid_rel (int): Wind grid relative flag.
-            field (str): Field code (e.g. 'GHT').
-            hdate (str): Header date string.
+            wind_grid_relative_flag (int): Wind grid relative flag.
+            field_code (str): Field code (e.g. 'GHT').
+            header_date (str): Header date string.
             units (str): Units string for the field.
             map_source (str): Map source string.
-            desc (str): Description string for the field.
-            slab (Any): Data slab (sequence or numpy array) to write.
+            description (str): Description string for the field.
+            data_slab (Any): Data slab (sequence or numpy array) to write.
 
         Returns:
             int: 0 on success, non-zero on unrecognized format.
         """
-        write_fortran_unformatted_record([version], fmt=StructFormats.INT32, file=self.file)
+        write_fortran_unformatted_record([version], fmt=StructFormats.INT32, file=self.file_handle)
 
-        if field == "GHT":
-            field = "HGT"
+        if field_code == "GHT":
+            field_code = "HGT"
 
         if version == 5:
-            if not isinstance(iproj, Projections):
-                try:
-                    iproj = Projections(int(iproj))
-                except Exception:
-                    iproj = Projections.LATLON
+            from ..projection import projection_mapping
+
+            if isinstance(projection_input, Projection):
+                proj = projection_input
+            else:
+                startloc_str = "SWCORNER" if math.isclose(start_i_index, 1.0) and math.isclose(start_j_index, 1.0) else "CENTER  "
+                proj = projection_mapping(
+                    projection_input,
+                    startloc_str,
+                    start_latitude,
+                    start_longitude,
+                    delta_latitude,
+                    delta_longitude,
+                    grid_dx,
+                    grid_dy,
+                    central_longitude,
+                    true_latitude1,
+                    true_latitude2,
+                    earth_radius,
+                )
+
+            proj_code = getattr(proj, 'proj_code', 0)
 
             startloc = None
 
-            if math.isclose(starti, 1.0) and math.isclose(startj, 1.0):
+            if math.isclose(start_i_index, 1.0) and math.isclose(start_j_index, 1.0):
                 startloc = "SWCORNER"
             else:
                 startloc = "CENTER  "
 
             primary_args = [
-                hdate.ljust(24)[0:24],
-                xfcst,
+                header_date.ljust(24)[0:24],
+                forecast_lead,
                 map_source.ljust(32)[0:32],
-                field.ljust(9)[0:9],
+                field_code.ljust(9)[0:9],
                 units.ljust(25)[0:25],
-                desc.ljust(46)[0:46],
-                xlvl,
+                description.ljust(46)[0:46],
+                level_value,
                 nx,
                 ny,
-                iproj.value,
+                proj_code,
             ]
+
             primary_fmt = (
                 [StructFormats.ARRCHAR]
                 + [StructFormats.FP32]
@@ -350,62 +385,35 @@ class BinaryWriter:
                 + [StructFormats.FP32]
                 + [StructFormats.INT32] * 3
             )
-            write_fortran_unformatted_record(primary_args, fmt=primary_fmt, file=self.file)
 
-            if iproj == Projections.LATLON or iproj == Projections.GAUSS:
-                proj_args = [
-                    startloc.ljust(8)[0:8],
-                    startlat,
-                    startlon,
-                    deltalat,
-                    deltalon,
-                    earth_radius,
-                ]
-                proj_fmt = [StructFormats.ARRCHAR] + [StructFormats.FP32] * 5
-                write_fortran_unformatted_record(proj_args, fmt=proj_fmt, file=self.file)
-            elif iproj == Projections.MERC:
-                proj_args = [
-                    startloc.ljust(8)[0:8],
-                    startlat,
-                    startlon,
-                    dx,
-                    dy,
-                    truelat1,
-                    earth_radius,
-                ]
-                proj_fmt = [StructFormats.ARRCHAR] + [StructFormats.FP32] * 6
-                write_fortran_unformatted_record(proj_args, fmt=proj_fmt, file=self.file)
-            elif iproj == Projections.LC:
-                proj_args = [
-                    startloc.ljust(8)[0:8],
-                    startlat,
-                    startlon,
-                    dx,
-                    dy,
-                    xlonc,
-                    truelat1,
-                    truelat2,
-                    earth_radius,
-                ]
-                proj_fmt = [StructFormats.ARRCHAR] + [StructFormats.FP32] * 8
-                write_fortran_unformatted_record(proj_args, fmt=proj_fmt, file=self.file)
-            elif iproj == Projections.PS:
-                proj_args = [
-                    startloc.ljust(8)[0:8],
-                    startlat,
-                    startlon,
-                    dx,
-                    dy,
-                    xlonc,
-                    truelat1,
-                    earth_radius,
-                ]
-                proj_fmt = [StructFormats.ARRCHAR] + [StructFormats.FP32] * 7
-                write_fortran_unformatted_record(proj_args, fmt=proj_fmt, file=self.file)
+            write_fortran_unformatted_record(primary_args, fmt=primary_fmt, file=self.file_handle)
 
-            wind_args = [is_wind_grid_rel]
-            write_fortran_unformatted_record(wind_args, fmt=StructFormats.INT32, file=self.file)
-            write_fortran_unformatted_record(slab, fmt=StructFormats.FP32, file=self.file)
+            vals, fmts = proj.proj_args()
+            conv_fmts = []
+
+            for f in fmts:
+                if isinstance(f, str):
+                    try:
+                        conv_fmts.append(StructFormats[f])
+                    except KeyError:
+                        raise ValueError(f'Unknown format token from projection: {f}')
+                else:
+                    conv_fmts.append(f)
+
+            print(f'[intgen-debug] writing proj_args ({proj.__class__.__name__}): {vals}')
+            write_fortran_unformatted_record(vals, fmt=conv_fmts, file=self.file_handle)
+
+            wind_args = [wind_grid_relative_flag]
+
+            write_fortran_unformatted_record(wind_args, fmt=StructFormats.INT32, file=self.file_handle)
+            write_fortran_unformatted_record(data_slab, fmt=StructFormats.FP32, file=self.file_handle)
+
+            try:
+                if os.getenv('INTGEN_SAFE_WRITE', '').lower() in ('1', 'true', 'yes'):
+                    self.file_handle.flush()
+                    os.fsync(self.file_handle.fileno())
+            except Exception:
+                pass
             return 0
         else:
             print("Didn't recognize format number " + str(version))
@@ -463,7 +471,6 @@ __all__ = [
     'StructEndian',
     'fortran_record_size',
     'write_fortran_unformatted_record',
-    'Projections',
     'BinaryWriter',
     'set_output_dir',
     'get_intermediate_writer',

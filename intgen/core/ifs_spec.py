@@ -23,6 +23,8 @@ Date: November 2025
 from __future__ import annotations
 
 import os
+import re
+import glob
 import datetime
 from typing import Optional, List, Dict, Union
 
@@ -107,7 +109,7 @@ class InputSpecIFS:
             ]
         }
 
-        self._has_modlevel = None
+        self._has_model_level = None
         self._probe_archive_availability()
 
     def _ensure_template_has_placeholder(self) -> None:
@@ -138,7 +140,7 @@ class InputSpecIFS:
     def _probe_archive_availability(self) -> None:
         """
         The routine performs a shallow filesystem check in configured
-        `default_glade_paths` and sets `self._has_modlevel` to True when a
+        `default_glade_paths` and sets `self._has_model_level` to True when a
         representative model-level file is discovered. This cached flag is
         used to avoid unnecessary lookups on systems where modlevel archives
         are not present. The probing logic is conservative and tolerates errors.
@@ -147,10 +149,10 @@ class InputSpecIFS:
             None
 
         Returns:
-            None: Sets `self._has_modlevel` as a side effect.
+            None: Sets `self._has_model_level` as a side effect.
         """
         import os
-        self._has_modlevel = False
+        self._has_model_level = False
         for p in self.default_glade_paths:
             if 'ec.oper.an.ml' not in p:
                 continue
@@ -160,7 +162,7 @@ class InputSpecIFS:
                 for root, dirs, files in os.walk(p):
                     for fn in files:
                         if fn.endswith('.nc') and ('_q.' in fn or '_q_' in fn or '.0_5_0_1_0_q' in fn):
-                            self._has_modlevel = True
+                            self._has_model_level = True
                             return
                     break
             except Exception:
@@ -183,6 +185,8 @@ class InputSpecIFS:
         if use_hour:
             return template.format(dt.strftime('%Y%m%d%H'))
         return template.format(dt.strftime('%Y%m%d'))
+
+    # NOTE: no external alias provided; internal attribute is `_has_model_level`
 
     def build_intvar_descriptors(self, isobaric: bool, dt: datetime.datetime) -> List[Dict[str, str]]:
         """
@@ -247,13 +251,13 @@ class InputSpecIFS:
         default_groups = ['isobaric', 'modlevel', 'common']
 
         if groups is None:
-            groups_to_use = [g for g in default_groups if not (g == 'modlevel' and not self._has_modlevel)]
+            groups_to_use = [g for g in default_groups if not (g == 'modlevel' and not self._has_model_level)]
         else:
             groups_to_use = []
             for g in groups:
                 if g not in default_groups:
                     raise ValueError(f"Unknown group requested: {g}")
-                if g == 'modlevel' and not self._has_modlevel:
+                if g == 'modlevel' and not self._has_model_level:
                     if verbose:
                         print(f"[InputSpecIFS] skipping 'modlevel' group: archives not available")
                     continue
@@ -323,24 +327,25 @@ class InputSpecIFS:
         """
         candidates: List[str] = []
         basename = os.path.basename(ifsfile)
-        is_sfc = '.sfc.' in basename
-        is_pl = '.pl.' in basename
-        is_ml = '.ml.' in basename
+        is_surface = '.sfc.' in basename
+        is_pressure_level = '.pl.' in basename
+        is_model_level = '.ml.' in basename
 
+        # Prefer any explicit base directory configured by the caller
         if self.base_dir:
             candidates.append(os.path.abspath(os.path.join(self.base_dir, ifsfile)))
             candidates.append(os.path.abspath(ifsfile))
 
-        for p in self.default_glade_paths:
-            if is_ml and 'ec.oper.an.ml' not in p:
+        for archive_root in self.default_glade_paths:
+            if is_model_level and 'ec.oper.an.ml' not in archive_root:
                 continue
-            if is_pl and 'ec.oper.an.pl' not in p:
+            if is_pressure_level and 'ec.oper.an.pl' not in archive_root:
                 continue
-            if is_sfc and 'ec.oper.an.sfc' not in p:
+            if is_surface and 'ec.oper.an.sfc' not in archive_root:
                 continue
-            if not self._has_modlevel and 'ec.oper.an.ml' in p:
+            if not self._has_model_level and 'ec.oper.an.ml' in archive_root:
                 continue
-            candidates.append(os.path.abspath(os.path.join(p, ifsfile)))
+            candidates.append(os.path.abspath(os.path.join(archive_root, ifsfile)))
 
         if return_candidates:
             return candidates
@@ -348,7 +353,48 @@ class InputSpecIFS:
         for c in candidates:
             if os.path.exists(c):
                 return c
+
+        # Attempt glob-based fallback similar to ERA5 logic: infer a filename
+        # prefix from candidates and glob for nearby files that may have
+        # different grid tags or date-range tokens (e.g. ll025sc vs regn*).
+        glob_fallback = self._glob_for_candidates(candidates)
+
+        if glob_fallback:
+            tokens = re.findall(r"(\d{8}(?:\d{2})?)", ifsfile)
+            if tokens:
+                for tok in tokens:
+                    for g in glob_fallback:
+                        if tok in os.path.basename(g):
+                            return g
+            return glob_fallback[0]
+
         return None
+
+    def _prefix_for_basename(self, base: str) -> Optional[str]:
+        parts = base.split('.')
+        for i, p in enumerate(parts):
+            if re.search(r"\d+_\d+_", p):
+                return '.'.join(parts[: i + 1])
+        return None
+
+    def _glob_for_candidates(self, cands: List[str]) -> List[str]:
+        glob_matches: List[str] = []
+
+        for c in cands:
+            d = os.path.dirname(c) or '.'
+            base = os.path.basename(c)
+            prefix = self._prefix_for_basename(base)
+            if not prefix:
+                continue
+            pattern = os.path.join(d, prefix + '.*.nc')
+            try:
+                matches = glob.glob(pattern)
+            except Exception:
+                matches = []
+            for m in matches:
+                if m not in cands and m not in glob_matches:
+                    glob_matches.append(m)
+        return glob_matches
 
     def get_hourly_dir(self, require_exists: bool = False) -> Optional[str]:
         """
@@ -363,13 +409,13 @@ class InputSpecIFS:
         Returns:
             Optional[str]: Path to the hourly directory, or `None` if not configured or not found.
         """
-        p = self.spec.get_dir('hourly')
-        if p:
+        configured = self.spec.get_directory('hourly')
+        if configured:
             if not require_exists:
-                return p
+                return configured
             try:
-                if os.path.exists(p):
-                    return p
+                if os.path.exists(configured):
+                    return configured
             except Exception:
                 return None
         if self.base_dir is not None:
@@ -395,13 +441,13 @@ class InputSpecIFS:
         Returns:
             Optional[str]: Path to the monthly directory, or `None`.
         """
-        p = self.spec.get_dir('monthly')
-        if p:
+        configured = self.spec.get_directory('monthly')
+        if configured:
             if not require_exists:
-                return p
+                return configured
             try:
-                if os.path.exists(p):
-                    return p
+                if os.path.exists(configured):
+                    return configured
             except Exception:
                 return None
         if self.base_dir is not None:
@@ -428,13 +474,13 @@ class InputSpecIFS:
         Returns:
             Optional[str]: Path to the model-level directory, or `None`.
         """
-        p = self.spec.get_dir('model')
-        if p:
+        configured = self.spec.get_directory('model')
+        if configured:
             if not require_exists:
-                return p
+                return configured
             try:
-                if os.path.exists(p):
-                    return p
+                if os.path.exists(configured):
+                    return configured
             except Exception:
                 return None
         if self.base_dir is not None:
@@ -458,13 +504,13 @@ class InputSpecIFS:
         Returns:
             Optional[str]: Path to the pressure-level directory, or `None`.
         """
-        p = self.spec.get_dir('pressure')
-        if p:
+        configured = self.spec.get_directory('pressure')
+        if configured:
             if not require_exists:
-                return p
+                return configured
             try:
-                if os.path.exists(p):
-                    return p
+                if os.path.exists(configured):
+                    return configured
             except Exception:
                 return None
         if self.base_dir is not None:
@@ -488,13 +534,13 @@ class InputSpecIFS:
         Returns:
             Optional[str]: Path to the surface directory, or `None`.
         """
-        p = self.spec.get_dir('surface')
-        if p:
+        configured = self.spec.get_directory('surface')
+        if configured:
             if not require_exists:
-                return p
+                return configured
             try:
-                if os.path.exists(p):
-                    return p
+                if os.path.exists(configured):
+                    return configured
             except Exception:
                 return None
         if self.base_dir is not None:
@@ -521,9 +567,10 @@ class InputSpecIFS:
         Returns:
             None: Updates the internal `spec` state in-place.
         """
-        self.spec.load_from_env(prefix)
+        # Renamed: directly call the underlying environment loader.
+        self.spec.load_from_environment(prefix)
 
-    def validate(self) -> dict:
+    def validate_paths(self) -> dict:
         """
         The validator checks for the existence of the configured hourly,
         monthly, model-level, pressure-level and surface directories, taking
@@ -544,7 +591,7 @@ class InputSpecIFS:
             except Exception:
                 base_ok = False
 
-        return {
+        result = {
             'hourly': bool(self.get_hourly_dir(require_exists=True)),
             'monthly': bool(self.get_monthly_dir(require_exists=True)),
             'model': bool(self.get_model_level_dir(require_exists=True)),
@@ -552,6 +599,8 @@ class InputSpecIFS:
             'surface': bool(self.get_surface_dir(require_exists=True)),
             'base_dir': base_ok,
         }
+
+        return result
 
 
 __all__ = ['InputSpecIFS']

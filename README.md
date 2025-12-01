@@ -73,7 +73,7 @@ Detailed examples
 - **Dry-run (validate args only):**
 
 ```bash
-intgen --start 2025-01-01_00 --end 2025-01-01_06 --vars GHT,T2M --outdir ./output --dry-run
+intgen --start 2025-01-01_00 --end 2025-01-01_06 --source era5 --vars GHT,T2M --outdir ./output --dry-run
 ```
 
 - **Process a short range of ERA5 data and write outputs:**
@@ -85,19 +85,19 @@ intgen --start 2025-01-01_00 --end 2025-01-01_06 --source era5 --outdir ./output
 - **Process a short range of IFS data and write outputs:**
 
 ```bash
-intgen --start 2025-01-01_00 --end 2025-01-01_06 --source ifs --outdir ./output
+intgen --start 2025-01-01_00 --end 2025-01-01_06 --source ifs --isobaric --outdir ./output
 ```
 
 - **Use isobaric levels and enable debug logging:**
 
 ```bash
-intgen --start 2025-01-01_00 --end 2025-01-01_12 --vars T2M --isobaric --debug
+intgen --start 2025-01-01_00 --end 2025-01-01_12 --vars T2M --source era5 --isobaric --debug
 ```
 
 - **Generate SST intermediate files for IFS:**
 
 ```bash
-intgen --start 2025-01-01_00 --end 2025-01-01_06 --source ifs --vars LANDSEA,SEAICE,SKINTEMP --outdir ./output
+intgen --start 2025-01-01_00 --end 2025-01-01_06 --source ifs --isobaric --vars LANDSEA,SEAICE,SKINTEMP --outdir ./output
 cd output
 for v in IFS*; do mv $v SST${v#IFS}; done 
 ```

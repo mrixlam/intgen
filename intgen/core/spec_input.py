@@ -50,15 +50,15 @@ class InputDirectorySpec:
         Returns:
             None: Initializes internal state in-place.
         """
-        self._mappings: Dict[str, str] = {}
+        self._path_map: Dict[str, str] = {}
 
         if mappings:
-            for k, v in mappings.items():
-                self.set_dir(k, v)
+            for key, value in mappings.items():
+                self.set_directory(key, value)
 
-        self.default_root = add_trailing_slash(default_root) if default_root else None
+        self.fallback_root = add_trailing_slash(default_root) if default_root else None
 
-    def set_dir(self, data_type: str, path: str) -> None:
+    def set_directory(self, data_type: str, path: str) -> None:
         """
         The method lower-cases `data_type`, validates argument types, and
         normalizes `path` to include a trailing slash before storing it in
@@ -79,9 +79,9 @@ class InputDirectorySpec:
             raise TypeError('path must be a string')
 
         normalized = add_trailing_slash(path) or path
-        self._mappings[data_type.lower()] = normalized
+        self._path_map[data_type.lower()] = normalized
 
-    def get_dir(self, data_type: str, require_exists: bool = False) -> Optional[str]:
+    def get_directory(self, data_type: str, require_exists: bool = False) -> Optional[str]:
         """
         If an explicit mapping exists the stored path is returned. Otherwise,
         when `default_root` is configured the method composes
@@ -97,17 +97,17 @@ class InputDirectorySpec:
             Optional[str]: Configured or composed directory path with trailing slash, or `None`.
         """
         key = data_type.lower()
-        path = self._mappings.get(key)
+        path = self._path_map.get(key)
 
-        if path is None and self.default_root:
-            path = add_trailing_slash(os.path.join(self.default_root, key))
+        if path is None and self.fallback_root:
+            path = add_trailing_slash(os.path.join(self.fallback_root, key))
 
         if require_exists and path is not None and not os.path.exists(path):
             return None
 
         return path
 
-    def load_from_env(self, prefix: str = 'INTGEN_INPUT_') -> None:
+    def load_from_environment(self, prefix: str = 'INTGEN_INPUT_') -> None:
         """
         Environment variables whose names begin with `prefix` are interpreted
         as data_type mappings where the suffix (lower-cased) is the key and
@@ -125,9 +125,9 @@ class InputDirectorySpec:
                 continue
             typ = name[len(prefix):].lower()
             if val:
-                self.set_dir(typ, val)
+                self.set_directory(typ, val)
 
-    def to_dict(self) -> Dict[str, str]:
+    def as_dict(self) -> Dict[str, str]:
         """
         The returned dictionary is a copy of the internal mapping and maps
         lower-cased data-type keys to normalized directory paths. Callers may
@@ -139,9 +139,9 @@ class InputDirectorySpec:
         Returns:
             Dict[str, str]: Copy of the internal mapping.
         """
-        return dict(self._mappings)
+        return dict(self._path_map)
 
-    def validate_all(self) -> Dict[str, bool]:
+    def validate_paths(self) -> Dict[str, bool]:
         """
         The method iterates stored mappings and verifies filesystem existence
         for each configured path. When `default_root` is present it is also
@@ -155,17 +155,17 @@ class InputDirectorySpec:
             Dict[str, bool]: Mapping of data_type keys to booleans indicating whether each path exists.
         """
         result: Dict[str, bool] = {}
-        for k, v in self._mappings.items():
+        for k, v in self._path_map.items():
             result[k] = os.path.exists(v)
-        if self.default_root is not None:
+        if self.fallback_root is not None:
             try:
-                result['_default_root'] = os.path.exists(self.default_root)
+                result['_fallback_root'] = os.path.exists(self.fallback_root)
             except Exception:
-                result['_default_root'] = False
+                result['_fallback_root'] = False
         return result
 
     @classmethod
-    def from_config(cls, config: Dict[str, str], default_root: Optional[str] = None) -> 'InputDirectorySpec':
+    def from_mapping(cls, config: Dict[str, str], default_root: Optional[str] = None) -> 'InputDirectorySpec':
         """
         This classmethod is a convenience factory that initializes a new
         instance using `config` and an optional `default_root`, delegating

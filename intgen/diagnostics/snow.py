@@ -21,6 +21,7 @@ import math
 import numpy as np
 from typing import Any, Optional
 from intgen.diagnostics.base import ProductDiagnostic
+from intgen.core.constants import SURFACE_SENTINEL
 
 
 class DiagSnow(ProductDiagnostic):
@@ -54,7 +55,7 @@ class DiagSnow(ProductDiagnostic):
         self.snow_den: Optional[np.ndarray] = None
         self.snow_ec: Optional[np.ndarray] = None
 
-    def process(self, field: str, xlvl: float, proj: Any, hdate: str, slab: np.ndarray, intfile: Any) -> None:
+    def process(self, field_name: str, level: float, projection: Any, header_date: str, data_slab: np.ndarray, intermediate_file: Any) -> None:
         """
         The method listens for `SNOW_DEN` and `SNOW_EC` at the surface
         sentinel (200100.0). Once both the density and effective
@@ -64,30 +65,35 @@ class DiagSnow(ProductDiagnostic):
         so outputs carry consistent metadata and attribution.
 
         Parameters:
-            field (str): Input field name (e.g., 'SNOW_DEN' or 'SNOW_EC').
-            xlvl (float): Vertical level identifier (use 200100.0 for surface).
-            proj (Any): Projection object or identifier for metadata.
-            hdate (str): Header date string in compact form (e.g., 'YYYY-MM-DD_HH').
-            slab (np.ndarray): 2-D array-like slab of field values.
-            intfile (Any): Intermediate writer to which results will be written.
+            field_name (str): Input field name (e.g., 'SNOW_DEN' or 'SNOW_EC').
+            level (float): Vertical level identifier (use `SURFACE_SENTINEL` for surface).
+            projection (Any): Projection object or identifier for metadata.
+            header_date (str): Header date string in compact form (e.g., 'YYYY-MM-DD_HH').
+            data_slab (np.ndarray): 2-D array-like slab of field values.
+            intermediate_file (Any): Intermediate writer to which results will be written.
 
         Returns:
             None
         """
-        if field == 'SNOW_DEN' and math.isclose(xlvl, 200100.0):
-            self.snow_den = slab
-        elif field == 'SNOW_EC' and math.isclose(xlvl, 200100.0):
-            self.snow_ec = slab
+        if field_name == 'SNOW_DEN' and math.isclose(level, SURFACE_SENTINEL):
+            self.snow_den = data_slab
+        elif field_name == 'SNOW_EC' and math.isclose(level, SURFACE_SENTINEL):
+            self.snow_ec = data_slab
         else:
             return
 
         if self.snow_den is not None and self.snow_ec is not None:
             print('Computing SNOWH and SNOW')
-            snow = self.snow_ec * 1000.0
-            snowh = snow / self.snow_den
+            # Convert effective concentration (kg m^-3) to water-equivalent
+            # mass (kg m^-2) by scaling and then compute physical depth (m).
+            water_equivalent_mass = self.snow_ec * 1000.0
+            snow_depth = water_equivalent_mass / self.snow_den
 
-            self.write_result(intfile, snow, 200100.0, proj, 'SNOW', hdate, 'kg m**-2', 'Water equivalent snow depth')
-            self.write_result(intfile, snowh, 200100.0, proj, 'SNOWH', hdate, 'm', 'Physical snow depth')
+            self.write_result(intermediate_file, water_equivalent_mass, SURFACE_SENTINEL, projection,
+                              'SNOW', header_date, 'kg m**-2', 'Water equivalent snow mass')
+            self.write_result(intermediate_file, snow_depth, SURFACE_SENTINEL, projection,
+                              'SNOWH', header_date, 'm', 'Physical snow depth')
 
+            # Clear buffers for the next timestep
             self.snow_den = None
             self.snow_ec = None

@@ -33,6 +33,108 @@ from intgen.core import spec_output as writer
 from intgen.utils import debug, set_debug
 
 
+def _select_candidate(mapped: str, descriptors: List[Dict[str, Any]], group_priority: List[str]) -> Optional[Dict[str, Any]]:
+    """
+    Find candidate descriptors matching `mapped` and choose one by group priority.
+
+    This combines the previous find + choose steps into a single helper for
+    simplicity: it builds the candidate list by exact/substring/template
+    matching and then selects the first candidate whose `group` matches the
+    configured `group_priority`. If none match the priority order, returns the
+    first candidate in the matched list. Returns `None` when no candidates are
+    found.
+    """
+    cand: List[Dict[str, Any]] = []
+
+    for d in descriptors:
+        w = d.get('outVarName') or ''
+        era = d.get('ERA5name') or d.get('IFSname') or ''
+        tmpl = d.get('template') or ''
+
+        w_up = w.upper()
+        era_up = era.upper()
+        tmpl_up = tmpl.upper()
+
+        if mapped == w_up or mapped == era_up:
+            cand.append(d)
+            continue
+
+        if mapped in w_up or mapped in era_up or mapped in tmpl_up:
+            cand.append(d)
+
+    if not cand:
+        return None
+
+    for gp in group_priority:
+        for c in cand:
+            if (c.get('group') or '').lower() == gp:
+                return c
+
+    return cand[0]
+
+
+def _build_vars(spec: Any, isobaric: bool, requested: List[str]) -> List[VarDesc]:
+    """
+    The function asks the provided `spec` to generate candidate
+    descriptors (via `build_intvar_descriptors`) and then filters and
+    prioritizes them according to the user `requested` list, a small
+    alias map and a group-priority ordering. When `requested` is empty
+    it preserves the spec's ordering and returns all descriptors. The
+    returned `VarDesc` list is intended for consumption by the CLI and
+    `IntProcessor` to drive processing.
+
+    Parameters:
+        spec (InputSpec-like object): Object exposing `build_intvar_descriptors(isobaric: bool, dt: datetime)`.
+        isobaric (bool): Whether to prefer isobaric (pressure) coordinates.
+        requested (list of str): Case-insensitive list of requested WPS names.
+
+    Returns:
+        list of VarDesc: Selected `VarDesc` descriptors derived from the spec.
+    """
+
+    now = SpecDateTime.current_utc_datetime()
+    descriptors = spec.build_intvar_descriptors(isobaric=isobaric, dt=now)
+    vars_out: List[VarDesc] = []
+
+    # Prefer IFS locators when the provided spec implements them exclusively.
+    primary_pref = 'ifs' if (getattr(spec, 'locate_ifs_file', None) and not getattr(spec, 'locate_era5_file', None)) else 'era5'
+
+    if not requested:
+        for d in descriptors:
+            era_name = d.get('ERA5name') or d.get('IFSname') or ''
+            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'), primary_source=primary_pref)
+            vars_out.append(mv)
+        return vars_out
+
+    req_up = [r.upper() for r in requested if r]
+
+    alias_map = {
+        'T2M': 'TT',
+        'GHT': 'GEOPT',
+    }
+
+    group_priority = ['common', 'isobaric', 'modlevel', 'non_isobaric']
+
+
+    for r in req_up:
+        mapped = alias_map.get(r, r)
+        chosen = _select_candidate(mapped, descriptors, group_priority)
+
+        if not chosen:
+            continue
+
+        era_name = chosen.get('ERA5name') or chosen.get('IFSname') or ''
+        vars_out.append(VarDesc(varname=chosen.get('outVarName'), era5=era_name, template=chosen.get('template'), spec=spec, group=chosen.get('group'), primary_source=primary_pref))
+
+    if not vars_out:
+        for d in descriptors:
+            era_name = d.get('ERA5name') or d.get('IFSname') or ''
+            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'))
+            vars_out.append(mv)
+
+    return vars_out
+
+
 def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     """
     This helper constructs an ArgumentParser, documents the accepted
@@ -60,93 +162,8 @@ def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument('--freq', type=int, default=6, help='Processing frequency in hours (default: 6)')
     p.add_argument('--dry-run', action='store_true', help='Only print parsed args and exit')
     p.add_argument('--fail-on-missing', action='store_true', help='Exit with error if ERA5 files are missing')
+    p.add_argument('--verify-io', action='store_true', help='Enable verification: read back intermediate file and compare slabs')
     return p.parse_args(argv)
-
-
-def _build_vars(spec: Any, isobaric: bool, requested: List[str]) -> List[VarDesc]:
-    """
-    The function asks the provided `spec` to generate candidate
-    descriptors (via `build_intvar_descriptors`) and then filters and
-    prioritizes them according to the user `requested` list, a small
-    alias map and a group-priority ordering. When `requested` is empty
-    it preserves the spec's ordering and returns all descriptors. The
-    returned `VarDesc` list is intended for consumption by the CLI and
-    `IntProcessor` to drive processing.
-
-    Parameters:
-        spec (InputSpec-like object): Object exposing `build_intvar_descriptors(isobaric: bool, dt: datetime)`.
-        isobaric (bool): Whether to prefer isobaric (pressure) coordinates.
-        requested (list of str): Case-insensitive list of requested WPS names.
-
-    Returns:
-        list of VarDesc: Selected `VarDesc` descriptors derived from the spec.
-    """
-
-    now = SpecDateTime.now_utc()
-    descriptors = spec.build_intvar_descriptors(isobaric=isobaric, dt=now)
-    vars_out: List[VarDesc] = []
-
-    if not requested:
-        for d in descriptors:
-            era_name = d.get('ERA5name') or d.get('IFSname') or ''
-            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'))
-            vars_out.append(mv)
-        return vars_out
-
-    req_up = [r.upper() for r in requested if r]
-
-    alias_map = {
-        'T2M': 'TT',
-        'GHT': 'GEOPT',
-    }
-
-    group_priority = ['common', 'isobaric', 'modlevel', 'non_isobaric']
-
-    for r in req_up:
-        mapped = alias_map.get(r, r)
-        candidates = []
-
-        for d in descriptors:
-            w = d.get('outVarName') or ''
-            era = d.get('ERA5name') or d.get('IFSname') or ''
-            tmpl = d.get('template') or ''
-            w_up = w.upper()
-            era_up = era.upper()
-            tmpl_up = tmpl.upper()
-
-            if mapped == w_up or mapped == era_up:
-                candidates.append(d)
-                continue
-
-            if mapped in w_up or mapped in era_up or mapped in tmpl_up:
-                candidates.append(d)
-
-        if not candidates:
-            continue
-
-        chosen = None
-
-        for gp in group_priority:
-            for c in candidates:
-                if (c.get('group') or '').lower() == gp:
-                    chosen = c
-                    break
-            if chosen:
-                break
-
-        if not chosen:
-            chosen = candidates[0]
-
-        mv = VarDesc(varname=chosen.get('outVarName'), era5=chosen.get('ERA5name') or chosen.get('IFSname') or '', template=chosen.get('template'), spec=spec, group=chosen.get('group'))
-        vars_out.append(mv)
-
-    if not vars_out:
-        for d in descriptors:
-            era_name = d.get('ERA5name') or d.get('IFSname') or ''
-            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'))
-            vars_out.append(mv)
-
-    return vars_out
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -205,8 +222,17 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     diagnostics = []
 
-    start_dt = SpecDateTime.parse_compact(args.start)
-    end_dt = SpecDateTime.parse_compact(args.end)
+    if getattr(args, 'verify_io', False):
+        try:
+            from intgen.diagnostics.verify_io import DiagVerifyIO
+            import os as _os
+            _os.environ['INTGEN_VERIFY_IO'] = '1'
+            diagnostics.append(DiagVerifyIO())
+        except Exception:
+            print('Warning: --verify-io requested but DiagVerifyIO could not be loaded')
+
+    start_dt = SpecDateTime.compact_string_to_datetime(args.start)
+    end_dt = SpecDateTime.compact_string_to_datetime(args.end)
     intvH = datetime.timedelta(hours=args.freq)
 
     proc = IntProcessor(args=args,

@@ -58,8 +58,8 @@ class ProductDiagnostic:
         else:
             self.map_source = 'reanalysis grid'
 
-    def write_result(self, intfile: Any, slab: Any, level: Union[float, int], proj: Any,
-                     outVarName: str, hdate: str, units: str, desc: str) -> None:
+    def write_result(self, intermediate_file: Any, data_slab: Any, level: Union[float, int], projection: Any,
+                     out_var_name: str, header_date: str, units: str, description: str) -> None:
         """
         This convenience wrapper writes a two-dimensional data slab into
         the provided intermediate writer while ensuring the stored
@@ -81,7 +81,7 @@ class ProductDiagnostic:
         Returns:
             None
         """
-        write_intermediate_data(intfile, slab, level, proj, outVarName, hdate, units, self.map_source, desc)
+        write_intermediate_data(intermediate_file, data_slab, level, projection, out_var_name, header_date, units, self.map_source, description)
 
 
 __all__ = ['ProductDiagnostic']

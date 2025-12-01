@@ -36,18 +36,18 @@ def test_input_directory_spec_to_from_and_validate(tmp_path):
         monthly.mkdir()
 
         spec = InputDirectorySpec(mappings={'hourly': str(hourly)}, default_root=str(tmp_path))
-        d = spec.to_dict()
+        d = spec.as_dict()
 
         assert 'hourly' in d
         assert d['hourly'] is not None and d['hourly'].endswith('/')
 
-        assert spec.get_dir('hourly') == add_trailing_slash(str(hourly))
-        mon = spec.get_dir('monthly')
+        assert spec.get_directory('hourly') == add_trailing_slash(str(hourly))
+        mon = spec.get_directory('monthly')
         assert mon is not None and mon.endswith('/monthly/')
 
-        res = spec.validate_all()
+        res = spec.validate_paths()
         assert res.get('hourly') is True
         assert isinstance(res, dict)
 
-        spec2 = InputDirectorySpec.from_config({'foo': '/tmp'}, default_root=None)
-        assert spec2.get_dir('foo') == add_trailing_slash('/tmp')
+        spec2 = InputDirectorySpec.from_mapping({'foo': '/tmp'}, default_root=None)
+        assert spec2.get_directory('foo') == add_trailing_slash('/tmp')

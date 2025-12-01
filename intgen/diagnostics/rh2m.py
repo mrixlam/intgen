@@ -22,6 +22,7 @@ import math
 import numpy as np
 from typing import Any, Optional
 from .base import ProductDiagnostic
+from intgen.core.constants import SURFACE_SENTINEL
 
 
 class DiagRH2m(ProductDiagnostic):
@@ -52,10 +53,10 @@ class DiagRH2m(ProductDiagnostic):
         """
         super().__init__(product_name=product_name, map_source=map_source)
 
-        self.t: Optional[np.ndarray] = None
-        self.td: Optional[np.ndarray] = None
+        self.temperature_2m: Optional[np.ndarray] = None
+        self.dewpoint_2m: Optional[np.ndarray] = None
 
-    def process(self, field: str, xlvl: float, proj: Any, hdate: str, slab: np.ndarray, intfile: Any) -> None:
+    def process(self, field_name: str, level: float, projection: Any, header_date: str, data_slab: np.ndarray, intermediate_file: Any) -> None:
         """
         The method listens for `TT` (temperature) and `DEWPT` (dew point)
         at the 2 m sentinel level (200100.0). Once both slabs for the
@@ -75,21 +76,21 @@ class DiagRH2m(ProductDiagnostic):
         Returns:
             None
         """
-        if field == 'TT' and math.isclose(xlvl, 200100.0):
-            self.t = slab
-        elif field == 'DEWPT' and math.isclose(xlvl, 200100.0):
-            self.td = slab
+        if field_name == 'TT' and math.isclose(level, SURFACE_SENTINEL):
+            self.temperature_2m = data_slab
+        elif field_name == 'DEWPT' and math.isclose(level, SURFACE_SENTINEL):
+            self.dewpoint_2m = data_slab
         else:
             return
 
-        if self.t is not None and self.td is not None:
-            print('Computing RH at 200100.0')
+        if self.temperature_2m is not None and self.dewpoint_2m is not None:
+            print(f'Computing RH at {SURFACE_SENTINEL}')
 
-            Xlv = 2.5e6
-            Rv = 461.5
-            rh2 = np.exp(Xlv / Rv * (1.0 / self.t - 1.0 / self.td)) * 1.0e2
+            latent_heat = 2.5e6
+            gas_constant_vapor = 461.5
+            rh_percent = np.exp(latent_heat / gas_constant_vapor * (1.0 / self.temperature_2m - 1.0 / self.dewpoint_2m)) * 1.0e2
 
-            self.write_result(intfile, rh2, 200100.0, proj, 'RH', hdate, '%', 'Relative humidity')
+            self.write_result(intermediate_file, rh_percent, SURFACE_SENTINEL, projection, 'RH', header_date, '%', 'Relative humidity')
 
-            self.t = None
-            self.td = None
+            self.temperature_2m = None
+            self.dewpoint_2m = None

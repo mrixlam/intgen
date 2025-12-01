@@ -26,6 +26,7 @@ import datetime
 from typing import Optional, Any, List, Tuple
 
 from intgen.core.spec_datetime import SpecDateTime
+from intgen.utils import debug
 
 
 class VarDesc:
@@ -85,6 +86,7 @@ class VarDesc:
             str: The formatted filename (relative or absolute depending on the template).
         """
         grp = (self.group or '').lower()
+
         if tmpl.count("{}") >= 2:
             if grp == 'isobaric':
                 start = dt.strftime('%Y%m%d') + '00'
@@ -120,8 +122,10 @@ class VarDesc:
             isobaric_flag = (self.group or '').lower() == 'isobaric'
             descs = self._spec.build_intvar_descriptors(isobaric=isobaric_flag, dt=dt)
             matches = [d for d in descs if (d.get('outVarName') or '').upper() == (self.outVarName or '').upper()]
+
             if not matches:
                 return None
+
             for d in matches:
                 if (d.get('template') or '') == tmpl:
                     return d.get('ERA5file') or d.get('IFSfile')
@@ -197,6 +201,7 @@ class VarDesc:
             List[str]: Flattened list of absolute candidate paths.
         """
         cands_all: List[str] = []
+
         for v in vars_list:
             try:
                 if primary_loc:
@@ -231,6 +236,89 @@ class VarDesc:
                 continue
         return None
 
+    def _build_vars_list(self, dt: datetime.datetime, tmpl: str) -> Tuple[str, List[str]]:
+        """Return (fname, vars_list) for the given template and group.
+
+        Encapsulates template formatting, preferred-relative lookup and
+        candidate-variant construction used by `_locate_input_file`.
+        """
+        fname = tmpl
+        grp = (self.group or '').lower()
+
+        if grp == 'invariant':
+            base = os.path.basename(tmpl)
+            try:
+                start_dt, _ = self._spec._parse_date_tokens(base, None, None)
+            except Exception:
+                start_dt = None
+
+            if start_dt:
+                vars_list = [os.path.join(start_dt.strftime('%Y%m'), base), base]
+            else:
+                vars_list = [base]
+            return fname, vars_list
+
+        fname = self._format_template_filename(dt, tmpl, (self.group or '').lower() in ('modlevel', 'isobaric'))
+        preferred_rel = self._get_preferred_relative_path(dt, tmpl)
+        base = os.path.basename(fname)
+        vars_list = self._build_candidate_variants(preferred_rel, base, dt)
+        return fname, vars_list
+
+    def _try_modlevel_isobaric_fallback(self, dt: datetime.datetime, primary: str) -> Optional[str]:
+        """Attempt fallback lookup for modlevel -> isobaric alternatives.
+
+        Mirrors the original long fallback block in `_locate_input_file`.
+        Returns a found path or None.
+        """
+        try:
+            grp = (self.group or '').lower()
+            if grp != 'modlevel' or not hasattr(self._spec, 'default_intvar_templates'):
+                return None
+
+            templates = getattr(self._spec, 'default_intvar_templates', {})
+            isos = templates.get('isobaric', [])
+
+            for wps_name, era_name, alt_tmpl in isos:
+                if wps_name != (self.outVarName or ''):
+                    continue
+
+                alt_rel = None
+
+                try:
+                    descs_iso = self._spec.build_intvar_descriptors(isobaric=True, dt=dt)
+                    for dd in descs_iso:
+                        if (dd.get('outVarName') or '').upper() == (wps_name or '').upper():
+                            alt_rel = dd.get('ERA5file') or dd.get('IFSfile')
+                            break
+                except Exception:
+                    alt_rel = None
+
+                if not alt_rel:
+                    if alt_tmpl.count("{}") >= 2:
+                        start = dt.strftime('%Y%m%d') + '00'
+                        end = dt.strftime('%Y%m%d') + '23'
+                        alt_rel = alt_tmpl.format(start, end)
+                    else:
+                        alt_rel = self._spec.format_template(alt_tmpl, dt, use_hour=True)
+
+                prim, sec = self._get_spec_locators(primary)
+
+                try:
+                    if prim:
+                        found_alt = prim(alt_rel, group='isobaric')
+                    elif sec:
+                        found_alt = sec(alt_rel, group='isobaric')
+                    else:
+                        found_alt = None
+                except Exception:
+                    found_alt = None
+
+                if found_alt:
+                    return found_alt
+        except Exception:
+            return None
+        return None
+
     def _locate_input_file(self, initdate: str, paths: Optional[List[str]] = None, primary: str = 'era5') -> Optional[str]:
         """
         The method converts `initdate` into a datetime, formats the
@@ -249,30 +337,11 @@ class VarDesc:
         Returns:
             Optional[str]: Absolute path of the first matching input file, or `None` if no file was found.
         """
-        yyyy, mm, dd, hh = SpecDateTime.string_to_yyyymmddhh(initdate)
+        yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components(initdate)
         dt = datetime.datetime(yyyy, mm, dd, hh)
         tmpl = self.template or ''
-        use_hour = (self.group or '').lower() in ('modlevel', 'isobaric')
 
-        fname = tmpl
-        grp = (self.group or '').lower()
-
-        if grp == 'invariant':
-            base = os.path.basename(tmpl)
-            try:
-                start_dt, _ = self._spec._parse_date_tokens(base, None, None)
-            except Exception:
-                start_dt = None
-
-            if start_dt:
-                vars_list = [os.path.join(start_dt.strftime('%Y%m'), base), base]
-            else:
-                vars_list = [base]
-        else:
-            fname = self._format_template_filename(dt, tmpl, use_hour)
-            preferred_rel = self._get_preferred_relative_path(dt, tmpl)
-            base = os.path.basename(fname)
-            vars_list = self._build_candidate_variants(preferred_rel, base, dt)
+        fname, vars_list = self._build_vars_list(dt, tmpl)
 
         primary_loc, secondary_loc = self._get_spec_locators(primary)
         all_candidates = self._collect_candidate_paths(vars_list, primary_loc, secondary_loc)
@@ -280,44 +349,9 @@ class VarDesc:
 
         if found is None:
             try:
-                grp = (self.group or '').lower()
-                if grp == 'modlevel' and hasattr(self._spec, 'default_intvar_templates'):
-                    templates = getattr(self._spec, 'default_intvar_templates', {})
-                    isos = templates.get('isobaric', [])
-                    for wps_name, era_name, alt_tmpl in isos:
-                        if wps_name != (self.outVarName or ''):
-                            continue
-                        alt_rel = None
-                        try:
-                            descs_iso = self._spec.build_intvar_descriptors(isobaric=True, dt=dt)
-                            for dd in descs_iso:
-                                if (dd.get('outVarName') or '').upper() == (wps_name or '').upper():
-                                    alt_rel = dd.get('ERA5file') or dd.get('IFSfile')
-                                    break
-                        except Exception:
-                            alt_rel = None
-
-                        if not alt_rel:
-                            if alt_tmpl.count("{}") >= 2:
-                                start = dt.strftime('%Y%m%d') + '00'
-                                end = dt.strftime('%Y%m%d') + '23'
-                                alt_rel = alt_tmpl.format(start, end)
-                            else:
-                                alt_rel = self._spec.format_template(alt_tmpl, dt, use_hour=True)
-
-                        prim, sec = self._get_spec_locators(primary)
-                        try:
-                            if prim:
-                                found_alt = prim(alt_rel, group='isobaric')
-                            elif sec:
-                                found_alt = sec(alt_rel, group='isobaric')
-                            else:
-                                found_alt = None
-                        except Exception:
-                            found_alt = None
-
-                        if found_alt:
-                            return found_alt
+                alt = self._try_modlevel_isobaric_fallback(dt, primary)
+                if alt:
+                    return alt
             except Exception:
                 pass
 
@@ -356,6 +390,230 @@ class VarDesc:
         """
         return self._locate_input_file(initdate, paths=paths, primary='ifs')
 
+    def _to_datetime(self, obj: Any) -> Optional[datetime.datetime]:
+        """Normalize various datetime-like objects to a timezone-naive datetime.
+
+        This replaces the former `_to_dt` name with a more descriptive
+        `_to_datetime` to make the purpose clearer in tests and logs.
+        """
+        if isinstance(obj, datetime.datetime):
+            return obj.replace(tzinfo=None)
+        try:
+            import numpy as _np
+
+            if isinstance(obj, _np.datetime64):
+                try:
+                    py = obj.astype('datetime64[s]').astype('O')
+                    if isinstance(py, datetime.datetime):
+                        return py
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        try:
+            s = str(obj)
+            if s.isdigit():
+                if len(s) >= 10:
+                    return datetime.datetime.strptime(s[:10], '%Y%m%d%H')
+                if len(s) >= 8:
+                    return datetime.datetime.strptime(s[:8], '%Y%m%d')
+            s2 = s.replace('T', ' ')
+            # strip timezone offsets like +00:00
+            if '+' in s2:
+                s2 = s2.split('+')[0]
+            if '-' in s2[11:]:
+                # avoid chopping the date component
+                s2 = s2[:19]
+            try:
+                return datetime.datetime.fromisoformat(s2)
+            except Exception:
+                for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y%m%d%H', '%Y%m%d'):
+                    try:
+                        return datetime.datetime.strptime(s2, fmt)
+                    except Exception:
+                        continue
+        except Exception:
+            return None
+        return None
+
+    def _preview_values(self, tv: Any) -> List[Any]:
+        """Return a small preview (up to 5 items) of an array-like value.
+
+        Used to create concise debug output without materializing large arrays.
+        """
+        try:
+            import numpy as _np
+
+            if isinstance(tv, _np.ndarray):
+                flat = tv.reshape(-1)
+                return flat[:5].tolist()
+        except Exception:
+            pass
+        try:
+            it = iter(tv)
+            res = []
+            for _, v in zip(range(5), it):
+                res.append(v)
+            return res
+        except Exception:
+            return [tv]
+
+    def _match_time_iterable(self, times_iter: Any, target: Optional[datetime.datetime]) -> Optional[int]:
+        """Try to match an iterable of time-like objects to `target` using `_to_datetime`.
+
+        Returns the matching index or None if not found.
+        """
+        if target is None:
+            return None
+        try:
+            for i, t in enumerate(times_iter):
+                td = self._to_datetime(t)
+                if td is not None and target == td:
+                    return i
+        except Exception:
+            return None
+        return None
+
+    def _match_numeric_timestamps(self, arr_like: Any, target: Optional[datetime.datetime]) -> Optional[int]:
+        """Attempt numeric matches for arrays storing YYYYMMDD or YYYYMMDDHH-like ints.
+
+        Returns the matching index or None when no match is found.
+        """
+        if target is None:
+            return None
+        try:
+            nums = [int(x) for x in arr_like]
+        except Exception:
+            return None
+
+        try:
+            targ_int = int(target.strftime('%Y%m%d%H'))
+
+            for i, n in enumerate(nums):
+                if n == targ_int:
+                    return i
+
+            targ_day = int(target.strftime('%Y%m%d'))
+
+            for i, n in enumerate(nums):
+                if n == targ_day:
+                    return i
+        except Exception:
+            return None
+        return None
+
+    def _scan_canonical_time_variables(self, ds: Any, target: Optional[datetime.datetime]) -> Tuple[Optional[int], List[Tuple[str, Any]]]:
+        """Scan the canonical time variables (utc_date, time, date) for a match.
+
+        Returns (index_or_None, checked_for_debug).
+        """
+        from netCDF4 import num2date
+        checked: List[Tuple[str, Any]] = []
+        time_keys = ['utc_date', 'time', 'date']
+
+        try:
+            for key in time_keys:
+                if key not in ds.variables:
+                    continue
+                try:
+                    tv = ds.variables[key][:]
+                except Exception:
+                    continue
+
+                try:
+                    checked.append((key, self._preview_values(tv)))
+                except Exception:
+                    try:
+                        checked.append((key, str(tv)))
+                    except Exception:
+                        checked.append((key, []))
+
+                var = ds.variables[key]
+                units = getattr(var, 'units', None)
+
+                if units and target is not None:
+                    try:
+                        times = num2date(tv, units)
+                        if isinstance(times, datetime.datetime):
+                            times_iter = [times]
+                        else:
+                            try:
+                                iter(times)
+                                times_iter = times
+                            except Exception:
+                                times_iter = [times]
+
+                        idx = self._match_time_iterable(times_iter, target)
+
+                        if idx is not None:
+                            return idx, checked
+                    except Exception:
+                        pass
+
+                try:
+                    idx = self._match_numeric_timestamps(tv, target)
+                    if idx is not None:
+                        return idx, checked
+                except Exception:
+                    pass
+        except Exception:
+            return None, checked
+        return None, checked
+
+    def _scan_all_one_dimensional_variables(self, ds: Any, target: Optional[datetime.datetime], checked: List[Tuple[str, Any]]) -> Tuple[Optional[int], List[Tuple[str, Any]]]:
+        """Scan all 1-D variables as a last resort for numeric time-like arrays.
+
+        Appends to `checked` for debug and returns (index_or_None, checked).
+        """
+        try:
+            for name, var in ds.variables.items():
+                try:
+                    arr = var[:]
+                except Exception:
+                    continue
+
+                if getattr(arr, 'ndim', 0) != 1:
+                    continue
+
+                try:
+                    checked.append((name, self._preview_values(arr)))
+                except Exception:
+                    checked.append((name, []))
+
+                try:
+                    idx = self._match_numeric_timestamps(arr, target)
+                    if idx is not None:
+                        return idx, checked
+                except Exception:
+                    continue
+        except Exception:
+            return None, checked
+        return None, checked
+
+    def _scan_dataset_for_time_index(self, ds: Any, target: Optional[datetime.datetime]) -> Tuple[Optional[int], List[Tuple[str, Any]]]:
+        """Scan an open netCDF4 Dataset for a matching time index.
+
+        Returns a tuple: (found_index_or_None, checked_list_for_debug).
+        The `checked_list_for_debug` mirrors the previous `checked` variable
+        used for diagnostics when no match is found.
+        """
+        checked: List[Tuple[str, Any]] = []
+
+        try:
+            idx, checked = self._scan_canonical_time_variables(ds, target)
+
+            if idx is not None:
+                return idx, checked
+
+            idx, checked = self._scan_all_one_dimensional_variables(ds, target, checked)
+
+            if idx is not None:
+                return idx, checked
+        except Exception:
+            return None, checked
+        return None, checked
+
     def find_time_index(self, filename: str, initdate: str) -> int:
         """
         This method forms part of the minimal descriptor API expected by
@@ -371,7 +629,30 @@ class VarDesc:
         Returns:
             int: Time index (0-based) corresponding to `initdate` in the provided `filename`.
         """
-        return 0
+        from netCDF4 import Dataset
+
+        try:
+            yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components(initdate)
+            target = None
+
+            try:
+                target = datetime.datetime(yyyy, mm, dd, hh)
+            except Exception:
+                target = None
+
+            with Dataset(filename) as ds:
+                idx, checked = self._scan_dataset_for_time_index(ds, target)
+                if idx is not None:
+                    return idx
+        except Exception:
+            return 0
+
+        try:
+            checked_str = ', '.join(f"{n}=>{v}" for n, v in checked)
+            debug("find_time_index: no matching time found in '{}' for initdate '{}'; checked={}", filename, initdate, checked_str)
+        except Exception:
+            pass
+        return -1
 
 
 class Era5Var(VarDesc):

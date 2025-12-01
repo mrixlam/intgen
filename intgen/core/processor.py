@@ -21,8 +21,11 @@ Date: November 2025
 
 import datetime
 import numpy as np
-from typing import Set, Iterable, Any, Sequence, Optional
+from types import SimpleNamespace
+from typing import Set, Iterable, Any, Sequence, Optional, Tuple
 
+from intgen.grid import detect_grid
+from intgen.core.constants import SURFACE_SENTINEL, SOILGEO_SENTINEL, PMSL_SENTINEL
 from intgen.utils import datetime_to_string, write_intermediate_data, intdate_to_string, debug
 
 
@@ -51,7 +54,7 @@ class IntProcessor:
         self.paths = paths
         self.selected_vars: Set[str] = set(v.outVarName for v in variables)
 
-    def process_range(self, startDate: datetime.datetime, endDate: datetime.datetime, intvH: datetime.timedelta, writer: Any) -> None:
+    def process_range(self, start_date: datetime.datetime, end_date: datetime.datetime, interval: datetime.timedelta, writer: Any) -> None:
         """
         For each datetime between `startDate` and `endDate` (inclusive), the
         processor obtains an intermediate writer and delegates per-timepoint
@@ -68,73 +71,82 @@ class IntProcessor:
         Returns:
             None: Produces files and side-effects; no return value.
         """
-        currDate = startDate
-        while currDate <= endDate:
-            initdate = datetime_to_string(currDate)
-            print('\nProcessing time record ' + initdate)
+        current_date = start_date
+        while current_date <= end_date:
+            init_timestamp = datetime_to_string(current_date)
+
+            print('\nProcessing time record ' + init_timestamp)
+
             try:
-                verbose_flag = bool(getattr(self.args, 'debug', False))
+                verbose = bool(getattr(self.args, 'debug', False))
             except Exception:
-                verbose_flag = False
+                verbose = False
 
-            if verbose_flag:
-                print("\n------------------------------ Reading analysis data ------------------------------\n")
-                spec_map = {}
-                for v in self.variables:
-                    spec = getattr(v, '_spec', None)
-                    if spec is None:
-                        continue
-                    spec_map.setdefault(id(spec), spec)
+            if verbose:
+                self._print_variable_availability(current_date)
 
-                for spec in spec_map.values():
-                    if not hasattr(spec, 'build_time_variable_dictionary'):
-                        continue
-                    try:
-                        dct = spec.build_time_variable_dictionary([currDate], verbose=False, groups=['isobaric', 'common'])
-                        grp_map = dct.get(currDate, {})
-                    except Exception:
-                        grp_map = {}
+            output_dir = getattr(self.args, 'outdir', None)
+            source = getattr(self.args, 'source', None)
+            output_prefix = self._determine_prefix(source)
 
-                    for grp in ('isobaric', 'common'):
-                        items = grp_map.get(grp, []) or []
-                        rows = []
-                        for desc in items:
-                            if desc.get('available'):
-                                w = desc.get('outVarName') or ''
-                                p = desc.get('path') or ''
-                                rows.append((w, p))
-                        if not rows:
-                            continue
-                        maxw = max((len(r[0]) for r in rows), default=0) + 5
-                        for w, p in rows:
-                            print(f"    {w.ljust(maxw)}: {p}")
-
-            outdir = getattr(self.args, 'outdir', None)
-            src = getattr(self.args, 'source', None)
-
-            if (src or '').lower() == 'era5':
-                prefix = 'ERA5'
-            elif (src or '').lower() == 'ifs':
-                prefix = 'IFS'
-            else:
-                debug("Unknown data source '%s' — defaulting output prefix to 'ERA5'", src)
-                prefix = 'ERA5'
-
-            intfile = writer.get_intermediate_writer('binary', prefix, initdate, outdir=outdir)
+            intermediate_file = writer.get_intermediate_writer('binary', output_prefix, init_timestamp, outdir=output_dir)
 
             try:
-                self.process_time_record(initdate, intfile, writer)
+                self.process_time_record(init_timestamp, intermediate_file, writer)
             finally:
-                intfile.close()
+                intermediate_file.close()
 
             try:
-                print(f"\nSuccessfully processed intermediate file for time {initdate}")
+                print(f"\nSuccessfully processed intermediate file for time {init_timestamp}")
             except Exception:
-                print('\nSuccessfully processed intermediate file for time', initdate)
+                print('\nSuccessfully processed intermediate file for time', init_timestamp)
 
-            currDate += intvH
+            current_date += interval
 
-    def process_time_record(self, initdate: str, intfile: Any, writer: Any) -> None:
+    def _print_variable_availability(self, current_date: datetime.datetime) -> None:
+        """Print availability map for configured variables (debug output)."""
+        print("\n------------------------------ Reading analysis data ------------------------------\n")
+        spec_map = {}
+        for var in self.variables:
+            spec = getattr(var, '_spec', None)
+            if spec is None:
+                continue
+            spec_map.setdefault(id(spec), spec)
+
+        for spec in spec_map.values():
+            if not hasattr(spec, 'build_time_variable_dictionary'):
+                continue
+            try:
+                dct = spec.build_time_variable_dictionary([current_date], verbose=False, groups=['isobaric', 'common'])
+                grp_map = dct.get(current_date, {})
+            except Exception:
+                grp_map = {}
+
+            for grp in ('isobaric', 'common'):
+                items = grp_map.get(grp, []) or []
+                rows = []
+                for desc in items:
+                    if desc.get('available'):
+                        out_name = desc.get('outVarName') or ''
+                        path = desc.get('path') or ''
+                        rows.append((out_name, path))
+                if not rows:
+                    continue
+                max_name_len = max((len(r[0]) for r in rows), default=0) + 5
+                for out_name, path in rows:
+                    print(f"    {out_name.ljust(max_name_len)}: {path}")
+
+    def _determine_prefix(self, source: Optional[str]) -> str:
+        """Return output prefix based on `source`, logging unknown sources."""
+        if (source or '').lower() == 'era5':
+            return 'ERA5'
+        elif (source or '').lower() == 'ifs':
+            return 'IFS'
+        else:
+            debug("Unknown data source '%s' — defaulting output prefix to 'ERA5'", source)
+            return 'ERA5'
+
+    def process_time_record(self, init_timestamp: str, intermediate_file: Any, writer: Any) -> None:
         """
         Given `initdate`, this routine locates the source file for each
         configured variable, computes the appropriate time index, reads the
@@ -153,60 +165,207 @@ class IntProcessor:
         from netCDF4 import Dataset
         print("\n------------------------------ Generating intermediate files ------------------------------\n")
 
-        for v in self.variables:
-            if v.outVarName not in self.selected_vars:
+        for var in self.variables:
+            if var.outVarName not in self.selected_vars:
                 continue
 
             try:
-                e5filename = v.find_era5_file(initdate, self.paths)
+                source_filename, time_index = self._locate_file_and_index(var, init_timestamp)
             except Exception as e:
                 print(str(e))
                 raise
 
-            if e5filename is None:
-                debug('ERA5 file not found for variable {} at {}; skipping', v.outVarName, initdate)
+            if source_filename is None:
+                debug('ERA5 file not found for variable {} at {}; skipping', var.outVarName, init_timestamp)
                 continue
 
-            # debug('Input file for {}: {}', v.outVarName, e5filename)
-            idx = v.find_time_index(e5filename, initdate)
+            with Dataset(source_filename) as nc_dataset:
+                time_index = time_index if time_index is not None else 0
+                time_index_int = int(time_index)
+                header_date = self._determine_hdate(nc_dataset, var, time_index_int, init_timestamp)
 
-            if idx == -1:
-                idx = 0
+                print('\n    Converting ' + var.outVarName + ' at ' + header_date)
 
-            with Dataset(e5filename) as f:
-                if (getattr(v, 'group', '') or '').lower() == 'invariant':
-                    hdate = initdate + ':00:00'
-                else:
-                    hdate = int(f.variables['utc_date'][idx])
-                    hdate = intdate_to_string(hdate)
+                prod = getattr(self.args, 'source', None)
+                prod = str(prod).upper() if prod else 'ERA5'
+                map_source = f"{prod} analysis grid          "
 
-                print('    Converting ' + v.outVarName + ' at ' + hdate)
+                variable_obj, field_array, units, description = self._get_varobj_and_field(nc_dataset, var, time_index_int, source_filename)
 
-                map_source = 'ERA5 reanalysis grid          '
-                varobj = None
-
-                try:
-                    varobj = f.variables.get(v.ERA5name) if hasattr(f.variables, 'get') else f.variables[v.ERA5name]
-                except Exception:
-                    varobj = None
-
-                if varobj is None:
-                    debug('Variable %s not present in file %s; skipping', v.ERA5name, e5filename)
+                if variable_obj is None:
                     continue
 
-                units = getattr(varobj, 'units', '')
-                desc = getattr(varobj, 'long_name', '')
+                projection = self._ensure_projection(var, source_filename, nc_dataset)
+
+                if bool(getattr(self.args, 'debug', False)):
+                    try:
+                        shape = np.asarray(field_array).shape
+                    except Exception:
+                        shape = None
+
+                    print(f"\n    DEBUG: var={var.outVarName} source_name={var.ERA5name} file={source_filename} idx={time_index} units='{units}' desc='{description}' shape={shape}\n")
+
+                units = units or ''
+                description = description or ''
+
+                self._process_level_or_surface_field(intermediate_file, var, field_array, nc_dataset, time_index_int,
+                                                      projection, header_date, units, map_source, description)
+
+    def _locate_file_and_index(self, var: Any, init_timestamp: str) -> Tuple[Optional[str], Optional[int]]:
+        """
+        Return (filename, index) for variable `v` at `initdate`.
+
+        Preserves original behavior: re-raises exceptions from `find_era5_file`,
+        and defaults index to 0 when `find_time_index` returns -1.
+        """
+        # Decide which locator to prefer: CLI `source` takes precedence,
+        # otherwise fall back to the variable descriptor's primary source.
+        preferred = (getattr(self.args, 'source', None) or getattr(var, '_primary_source', None) or 'era5').lower()
+
+        source_filename = None
+        try:
+            if preferred == 'ifs':
+                source_filename = var.find_ifs_file(init_timestamp, self.paths)
+                if source_filename is None:
+                    source_filename = var.find_era5_file(init_timestamp, self.paths)
+            else:
+                source_filename = var.find_era5_file(init_timestamp, self.paths)
+                if source_filename is None:
+                    source_filename = var.find_ifs_file(init_timestamp, self.paths)
+        except Exception:
+            # propagate locator exceptions as before
+            raise
+
+        if source_filename is None:
+            return None, None
+
+        idx = var.find_time_index(source_filename, init_timestamp)
+        if idx == -1:
+            idx = 0
+
+        return source_filename, idx
+
+    def _determine_hdate(self, nc_dataset: Any, var: Any, idx: Optional[int], init_timestamp: str) -> str:
+        """Derive header date string from file variables or fallback to init_timestamp."""
+        if (getattr(var, 'group', '') or '').lower() == 'invariant':
+            return init_timestamp + ':00:00'
+
+        raw_dt = None
+
+        for key in ('utc_date', 'time', 'date'):
+            try:
+                if key in nc_dataset.variables:
+                    raw_dt = nc_dataset.variables[key][idx]
+                    break
+            except Exception:
+                raw_dt = None
+
+        if raw_dt is None:
+            return init_timestamp + ':00:00'
+
+        try:
+            ival = int(raw_dt)
+            s = str(ival)
+            if len(s) == 10:
+                return intdate_to_string(ival)
+            elif len(s) == 8:
+                return intdate_to_string(int(s + '00'))
+            else:
+                return init_timestamp + ':00:00'
+        except Exception:
+            try:
+                sraw = str(raw_dt)
+                if sraw.isdigit():
+                    if len(sraw) >= 10:
+                        return intdate_to_string(int(sraw[:10]))
+                    elif len(sraw) >= 8:
+                        return intdate_to_string(int(sraw[:8] + '00'))
+                    else:
+                        return init_timestamp + ':00:00'
+                else:
+                    return init_timestamp + ':00:00'
+            except Exception:
+                return init_timestamp + ':00:00'
+
+    def _get_varobj_and_field(self, nc_dataset: Any, var: Any, idx: Optional[int], source_filename: str):
+        """Return (variable_obj, field_array, units, description). Logs and returns (None,...) when missing."""
+        variable_obj = None
+        try:
+            variable_obj = nc_dataset.variables.get(var.ERA5name) if hasattr(nc_dataset.variables, 'get') else nc_dataset.variables[var.ERA5name]
+        except Exception:
+            variable_obj = None
+
+        if variable_obj is None:
+            debug('Variable %s not present in file %s; skipping', var.ERA5name, source_filename)
+            return None, None, None, None
+
+        units = getattr(variable_obj, 'units', '')
+        description = getattr(variable_obj, 'long_name', '')
+
+        try:
+            i = int(idx) if idx is not None else 0
+            field_array = variable_obj[i, :]
+        except Exception:
+            try:
+                i = int(idx) if idx is not None else 0
+                field_array = variable_obj[i]
+            except Exception:
+                field_array = variable_obj
+
+        return variable_obj, field_array, units, description
+
+    def _ensure_projection(self, var: Any, source_filename: str, nc_dataset: Any):
+        """Return a projection object, populating `var.mapProj` if possible."""
+        proj = var.mapProj
+        if proj is not None:
+            return proj
+
+        try:
+            grid = detect_grid(source_filename, nc_dataset)
+            lats, lons = grid.get_lat_lon(nc_dataset)
+
+            if lats is not None and lons is not None:
+                start_lat = float(lats[0])
+                start_lon = float(lons[0])
+
+                if lats.size >= 2:
+                    delta_lat = float(lats[1] - lats[0])
+                else:
+                    delta_lat = 0.0
+
+                if lons.size >= 2:
+                    delta_lon = float(lons[1] - lons[0])
+                else:
+                    delta_lon = 0.0
+
+                proj = SimpleNamespace(
+                    proj_code=0,
+                    startlat=start_lat,
+                    startlon=start_lon,
+                    start_i_index=0,
+                    start_j_index=0,
+                    delta_latitude=delta_lat,
+                    delta_longitude=delta_lon,
+                    grid_spacing_x=0.0,
+                    grid_spacing_y=0.0,
+                    central_longitude=0.0,
+                    standard_parallel_1=0.0,
+                    standard_parallel_2=0.0,
+                    earth_radius=6371229.0,
+                )
 
                 try:
-                    field_arr = varobj[idx, :]
+                    var.mapProj = proj
                 except Exception:
-                    field_arr = varobj[idx]
-                proj = v.mapProj
+                    pass
 
-                self._process_level_or_surface_field(intfile, v, field_arr, f, idx,
-                                                      proj, hdate, units, map_source, desc)
+        except Exception:
+            proj = var.mapProj
 
-    def _process_level_or_surface_field(self, intfile: Any, var: Any, field_arr: Any, ncfile: Any, idx: int,
+        return proj
+
+
+    def _process_level_or_surface_field(self, intermediate_file: Any, var: Any, field_array: Any, nc_dataset: Any, idx: int,
                                         proj: Any, hdate: str, units: str, map_source: str, desc: str) -> None:
         """
         The routine examines `field_arr` dimensionality and writes a single
@@ -230,7 +389,7 @@ class IntProcessor:
         Returns:
             None: Performs writes and triggers diagnostics as side-effects.
         """
-        arr = np.asarray(field_arr)
+        arr = np.asarray(field_array)
 
         if arr.ndim == 0:
             slab = arr.reshape((1, 1))
@@ -242,28 +401,28 @@ class IntProcessor:
             slab = None
 
         if slab is not None:
-            xlvl = 200100.0
+            xlvl = SURFACE_SENTINEL
             if var.outVarName == 'SOILGEO':
-                xlvl = 1.0
+                xlvl = SOILGEO_SENTINEL
             elif var.outVarName == 'PMSL':
-                xlvl = 201300.0
+                xlvl = PMSL_SENTINEL
 
-            self._write_field_and_run_diagnostics(intfile, var, slab, xlvl, proj,
+            self._write_field_and_run_diagnostics(intermediate_file, var, slab, xlvl, proj,
                                                   hdate, units, map_source, desc)
             return
-
-        nlevels = ncfile.dimensions['level'].size
-        for k in range(nlevels):
-            slab = field_arr[k, :, :]
+        nlevels = nc_dataset.dimensions['level'].size
+        for level_idx in range(nlevels):
+            slab = field_array[level_idx, :, :]
             if self.args.isobaric:
-                xlvl = float(ncfile.variables['level'][k]) * 100.0
+                xlvl = float(nc_dataset.variables['level'][level_idx]) * 100.0
             else:
-                xlvl = float(ncfile.variables['level'][k])
+                xlvl = float(nc_dataset.variables['level'][level_idx])
 
-            self._write_field_and_run_diagnostics(intfile, var, slab, xlvl, proj,
+            self._write_field_and_run_diagnostics(intermediate_file, var, slab, xlvl, proj,
                                                   hdate, units, map_source, desc)
 
-    def _write_field_and_run_diagnostics(self, intfile: Any, var: Any, slab: Any, xlvl: float, proj: Any,
+
+    def _write_field_and_run_diagnostics(self, intermediate_file: Any, var: Any, slab: Any, xlvl: float, proj: Any,
                                          hdate: str, units: str, map_source: str, desc: str) -> None:
         """
         Honors the `dont_output` policy by skipping writes for variables in
@@ -286,12 +445,23 @@ class IntProcessor:
         Returns:
             None: Performs write and diagnostic side-effects.
         """
+        debug_flag = bool(getattr(self.args, 'debug', False))
+
+        if debug_flag:
+            try:
+                slab_shape = np.asarray(slab).shape
+            except Exception:
+                slab_shape = None
+
+            print(f"    DEBUG WRITE: var={var.outVarName} level={xlvl} hdate={hdate} units='{units}' map_source='{map_source.strip()}' desc='{desc}' slab_shape={slab_shape}")
+
         if var.outVarName in self.dont_output:
             print(f"{var.outVarName} is NOT being written to the intermediate file at level {xlvl}")
         else:
-            write_intermediate_data(intfile, slab, xlvl, proj, var.outVarName, hdate,
+            write_intermediate_data(intermediate_file, slab, xlvl, proj, var.outVarName, hdate,
                        units, map_source, desc)
-            # print(f"{var.outVarName} written to the intermediate file at level {xlvl}")
+            if debug_flag:
+                print(f"    DEBUG WRITE: completed write for {var.outVarName} at level {xlvl}")
 
         for diag in self.diagnostics:
-            diag.process(var.outVarName, xlvl, proj, hdate, slab, intfile)
+            diag.process(var.outVarName, xlvl, proj, hdate, slab, intermediate_file)

@@ -112,7 +112,7 @@ class InputSpecERA5:
             ],
         }
 
-        self._has_modlevel = None
+        self._has_model_level = None
         self._probe_archive_availability()
 
     def _ensure_template_has_placeholder(self) -> None:
@@ -170,7 +170,7 @@ class InputSpecERA5:
         """
         This routine walks a set of common archive locations and attempts to
         detect a representative model-level file. The result is cached in
-        `self._has_modlevel` and used to short-circuit later lookups for
+        `self._has_model_level` and used to short-circuit later lookups for
         modlevel variables when the archive is not present. The probing is
         intentionally conservative and tolerates filesystem errors.
 
@@ -178,9 +178,9 @@ class InputSpecERA5:
             None
 
         Returns:
-            None: Sets `self._has_modlevel` as a side effect.
+            None: Sets `self._has_model_level` as a side effect.
         """
-        self._has_modlevel = False
+        self._has_model_level = False
         for p in self.default_glade_paths:
             if 'e5.oper.an.ml' not in p and 'e5.oper.an.ml' not in os.path.basename(p):
                 continue
@@ -190,7 +190,7 @@ class InputSpecERA5:
                 for root, dirs, files in os.walk(p):
                     for fn in files:
                         if fn.endswith('.nc') and ('_q.' in fn or '.0_5_0_1_0_q' in fn):
-                            self._has_modlevel = True
+                            self._has_model_level = True
                             return
                     break
             except Exception:
@@ -417,7 +417,7 @@ class InputSpecERA5:
                 continue
             if is_inv and 'e5.oper.invariant' not in p:
                 continue
-            if not getattr(self, '_has_modlevel', True) and ('e5.oper.an.ml' in p or 'e5.oper.an.ml' in os.path.basename(p)):
+            if not getattr(self, '_has_model_level', True) and ('e5.oper.an.ml' in p or 'e5.oper.an.ml' in os.path.basename(p)):
                 continue
             candidates.append(os.path.abspath(os.path.join(p, era5file)))
 
@@ -441,6 +441,15 @@ class InputSpecERA5:
         glob_fallback = self._glob_for_candidates(candidates)
 
         if glob_fallback:
+            import re
+            tokens = re.findall(r"(\d{8}(?:\d{2})?)", era5file)
+            if tokens:
+                for tok in tokens:
+                    for g in glob_fallback:
+                        if tok in os.path.basename(g):
+                            if not suppress_debug:
+                                debug("  glob fallback matched {} files; returning best match containing token {} -> {}", len(glob_fallback), tok, g)
+                            return g
             if not suppress_debug:
                 debug("  glob fallback matched {} files; returning {}", len(glob_fallback), glob_fallback[0])
             return glob_fallback[0]
@@ -462,7 +471,7 @@ class InputSpecERA5:
         Returns:
             Optional[str]: Path to the hourly directory, or `None` if not configured or not found.
         """
-        p = self.spec.get_dir('hourly')
+        p = self.spec.get_directory('hourly')
 
         if p:
             if not require_exists:
@@ -497,7 +506,7 @@ class InputSpecERA5:
         Returns:
             Optional[str]: Path to the monthly directory, or `None`.
         """
-        p = self.spec.get_dir('monthly')
+        p = self.spec.get_directory('monthly')
 
         if p:
             if not require_exists:
@@ -533,7 +542,7 @@ class InputSpecERA5:
         Returns:
             Optional[str]: Path to the model-level directory, or `None`.
         """
-        p = self.spec.get_dir('model')
+        p = self.spec.get_directory('model')
 
         if p:
             if not require_exists:
@@ -566,7 +575,7 @@ class InputSpecERA5:
         Returns:
             Optional[str]: Path to the pressure-level directory, or `None`.
         """
-        p = self.spec.get_dir('pressure')
+        p = self.spec.get_directory('pressure')
 
         if p:
             if not require_exists:
@@ -599,7 +608,7 @@ class InputSpecERA5:
         Returns:
             Optional[str]: Path to the surface directory, or `None`.
         """
-        p = self.spec.get_dir('surface')
+        p = self.spec.get_directory('surface')
 
         if p:
             if not require_exists:
@@ -650,13 +659,13 @@ class InputSpecERA5:
         default_groups = ['isobaric', 'modlevel', 'common', 'invariant']
 
         if groups is None:
-            groups_to_use = [g for g in default_groups if not (g == 'modlevel' and not self._has_modlevel)]
+            groups_to_use = [g for g in default_groups if not (g == 'modlevel' and not self._has_model_level)]
         else:
             groups_to_use = []
             for g in groups:
                 if g not in default_groups:
                     raise ValueError(f"Unknown group requested: {g}")
-                if g == 'modlevel' and not self._has_modlevel:
+                if g == 'modlevel' and not self._has_model_level:
                     if verbose:
                         print(f"[InputSpecERA5] skipping 'modlevel' group: archives not available")
                     continue
@@ -732,7 +741,7 @@ class InputSpecERA5:
 
         return out
 
-    def load_from_env(self, prefix: str = 'INTGEN_ERA5_') -> None:
+    def load_from_environment(self, prefix: str = 'INTGEN_ERA5_') -> None:
         """
         Delegates to the underlying `InputDirectorySpec` to read environment
         variables that begin with `prefix` and populate configured directory
@@ -745,9 +754,9 @@ class InputSpecERA5:
         Returns:
             None: This method updates the internal `spec` state in-place.
         """
-        self.spec.load_from_env(prefix)
+        self.spec.load_from_environment(prefix)
 
-    def validate(self) -> dict:
+    def validate_paths(self) -> dict:
         """
         The validator checks for the existence of the configured hourly,
         monthly, model-level, pressure-level and surface directories, taking
@@ -768,7 +777,7 @@ class InputSpecERA5:
             except Exception:
                 base_ok = False
 
-        return {
+        result = {
             'hourly': bool(self.get_hourly_dir(require_exists=True)),
             'monthly': bool(self.get_monthly_dir(require_exists=True)),
             'model': bool(self.get_model_level_dir(require_exists=True)),
@@ -776,6 +785,8 @@ class InputSpecERA5:
             'surface': bool(self.get_surface_dir(require_exists=True)),
             'base_dir': base_ok,
         }
+
+        return result
 
 
 __all__ = ['InputSpecERA5']
