@@ -235,17 +235,20 @@ class InputSpecERA5:
                             fname = tmpl.format(start, end)
                         except Exception:
                             fname = self.format_template(tmpl, dt, use_hour=use_hour)
+                    elif grp == 'common':
+                        try:
+                            month_start = dt.replace(day=1)
+                            next_month = (month_start + datetime.timedelta(days=32)).replace(day=1)
+                            month_end = next_month - datetime.timedelta(days=1)
+                            start = month_start.strftime('%Y%m%d') + '00'
+                            end = month_end.strftime('%Y%m%d') + '23'
+                            fname = tmpl.format(start, end)
+                        except Exception:
+                            fname = self.format_template(tmpl, dt, use_hour=use_hour)
                     elif grp == 'modlevel':
                         try:
                             start = dt.strftime('%Y%m%d%H')
                             end = (dt + datetime.timedelta(hours=5)).strftime('%Y%m%d%H')
-                            fname = tmpl.format(start, end)
-                        except Exception:
-                            fname = self.format_template(tmpl, dt, use_hour=use_hour)
-                    elif grp == 'common':
-                        try:
-                            start = dt.strftime('%Y%m%d') + '00'
-                            end = dt.strftime('%Y%m%d') + '23'
                             fname = tmpl.format(start, end)
                         except Exception:
                             fname = self.format_template(tmpl, dt, use_hour=use_hour)
@@ -426,6 +429,12 @@ class InputSpecERA5:
 
         if return_candidates:
             all_candidates = candidates + self._glob_for_candidates(list(candidates))
+            tokens = re.findall(r"(\d{8}(?:\d{2})?)", era5file)
+            if tokens:
+                filtered = [c for c in all_candidates if any(tok in os.path.basename(c) for tok in tokens)]
+                if not suppress_debug:
+                    debug("locate_era5_file: returning {} filtered candidates matching tokens {}", len(filtered), tokens)
+                return filtered
             if not suppress_debug:
                 debug("locate_era5_file: returning candidates (no existence check) total={}", len(all_candidates))
             return all_candidates
@@ -441,7 +450,6 @@ class InputSpecERA5:
         glob_fallback = self._glob_for_candidates(candidates)
 
         if glob_fallback:
-            import re
             tokens = re.findall(r"(\d{8}(?:\d{2})?)", era5file)
             if tokens:
                 for tok in tokens:
@@ -450,6 +458,9 @@ class InputSpecERA5:
                             if not suppress_debug:
                                 debug("  glob fallback matched {} files; returning best match containing token {} -> {}", len(glob_fallback), tok, g)
                             return g
+                if not suppress_debug:
+                    debug("  glob fallback matched {} files but none contain expected tokens {}; returning None", len(glob_fallback), tokens)
+                return None
             if not suppress_debug:
                 debug("  glob fallback matched {} files; returning {}", len(glob_fallback), glob_fallback[0])
             return glob_fallback[0]
@@ -684,9 +695,16 @@ class InputSpecERA5:
                 for varname, era5name, tmpl in items:
                     use_hour = grp in ('modlevel', 'isobaric')
                     if tmpl.count("{}") >= 2:
-                        if grp == 'isobaric' or grp == 'common':
+                        if grp == 'isobaric':
                             start = dt.strftime('%Y%m%d') + '00'
                             end = dt.strftime('%Y%m%d') + '23'
+                            fname = tmpl.format(start, end)
+                        elif grp == 'common':
+                            month_start = dt.replace(day=1)
+                            next_month = (month_start + datetime.timedelta(days=32)).replace(day=1)
+                            month_end = next_month - datetime.timedelta(days=1)
+                            start = month_start.strftime('%Y%m%d') + '00'
+                            end = month_end.strftime('%Y%m%d') + '23'
                             fname = tmpl.format(start, end)
                         elif grp == 'modlevel':
                             start = dt.strftime('%Y%m%d%H')

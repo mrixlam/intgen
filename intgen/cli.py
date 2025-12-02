@@ -102,7 +102,7 @@ def _build_vars(spec: Any, isobaric: bool, requested: List[str]) -> List[VarDesc
     if not requested:
         for d in descriptors:
             era_name = d.get('ERA5name') or d.get('IFSname') or ''
-            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'), primary_source=primary_pref)
+            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'), primary_source=primary_pref, allow_isobaric_fallback=isobaric)
             vars_out.append(mv)
         return vars_out
 
@@ -114,8 +114,6 @@ def _build_vars(spec: Any, isobaric: bool, requested: List[str]) -> List[VarDesc
     }
 
     group_priority = ['common', 'isobaric', 'modlevel', 'non_isobaric']
-
-
     for r in req_up:
         mapped = alias_map.get(r, r)
         chosen = _select_candidate(mapped, descriptors, group_priority)
@@ -124,12 +122,12 @@ def _build_vars(spec: Any, isobaric: bool, requested: List[str]) -> List[VarDesc
             continue
 
         era_name = chosen.get('ERA5name') or chosen.get('IFSname') or ''
-        vars_out.append(VarDesc(varname=chosen.get('outVarName'), era5=era_name, template=chosen.get('template'), spec=spec, group=chosen.get('group'), primary_source=primary_pref))
+        vars_out.append(VarDesc(varname=chosen.get('outVarName'), era5=era_name, template=chosen.get('template'), spec=spec, group=chosen.get('group'), primary_source=primary_pref, allow_isobaric_fallback=isobaric))
 
     if not vars_out:
         for d in descriptors:
             era_name = d.get('ERA5name') or d.get('IFSname') or ''
-            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'))
+            mv = VarDesc(varname=d.get('outVarName'), era5=era_name, template=d.get('template'), spec=spec, group=d.get('group'), allow_isobaric_fallback=isobaric)
             vars_out.append(mv)
 
     return vars_out
@@ -221,6 +219,34 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     diagnostics = []
+
+    # Standard diagnostics for derived products
+    try:
+        from intgen.diagnostics import DiagHGT, DiagRH, DiagRH2m, DiagSnow, DiagPRES
+        
+        # Geopotential height conversion
+        diagnostics.append(DiagHGT(product_name=args.source.upper() if args.source else 'ERA5'))
+        
+        # Relative humidity (3D)
+        diagnostics.append(DiagRH(product_name=args.source.upper() if args.source else 'ERA5'))
+        
+        # 2-meter relative humidity
+        diagnostics.append(DiagRH2m(product_name=args.source.upper() if args.source else 'ERA5'))
+        
+        # Snow diagnostics
+        diagnostics.append(DiagSnow(product_name=args.source.upper() if args.source else 'ERA5'))
+        
+        # ECMWF pressure interpolation diagnostic
+        # This is critical for MPAS init_atmosphere when using model-level data
+        diagnostics.append(DiagPRES(
+            product_name=args.source.upper() if args.source else 'ERA5',
+            interp_to_isobaric=args.isobaric,  # Interpolate to pressure levels if requested
+            isobaric_levels=None  # Use default levels
+        ))
+        
+        debug('Registered {} standard diagnostics', len(diagnostics))
+    except Exception as e:
+        print(f'Warning: Could not load standard diagnostics: {e}')
 
     if getattr(args, 'verify_io', False):
         try:

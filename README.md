@@ -11,6 +11,9 @@ Intermediate-file generation utilities for converting ERA5 and IFS (already impl
 **Highlights**
 - Lightweight `IntProcessor` orchestration for reading ERA5 inputs and writing intermediate files.
 - Diagnostic hooks to compute derived fields (e.g., relative humidity, snow diagnostics).
+- **ECMWF pressure interpolation** for model-level data (analogous to WPS's `calc_ecmwf_p.exe`)
+- Automatic conversion from hybrid sigma-pressure coordinates to isobaric levels
+- Proper vertical coordinate handling for MPAS init_atmosphere compatibility
 - Small CLI and programmatic API for batch processing.
 
 **Requirements**
@@ -87,6 +90,8 @@ intgen --start 2025-01-01_00 --end 2025-01-01_06 --source era5 --outdir ./output
 ```bash
 intgen --start 2025-01-01_00 --end 2025-01-01_06 --source ifs --isobaric --outdir ./output
 ```
+
+**Note**: When using `--isobaric` with ECMWF model-level data (ERA5/IFS), the tool automatically applies ECMWF-specific pressure interpolation (similar to WPS's `calc_ecmwf_p.exe`). This computes 3D pressure fields from hybrid sigma-pressure coordinates and interpolates variables to standard isobaric levels, ensuring compatibility with MPAS init_atmosphere. See [docs/ECMWF_pressure_interpolation.md](docs/ECMWF_pressure_interpolation.md) for details.
 
 - **Use isobaric levels and enable debug logging:**
 

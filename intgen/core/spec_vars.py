@@ -40,7 +40,7 @@ class VarDesc:
     can consume it without depending on heavy I/O logic.
     """
 
-    def __init__(self, varname: Optional[str], era5: Optional[str], template: Optional[str], spec: Any, group: Optional[str] = None, fail_on_missing: bool = False, primary_source: str = 'era5') -> None:
+    def __init__(self, varname: Optional[str], era5: Optional[str], template: Optional[str], spec: Any, group: Optional[str] = None, fail_on_missing: bool = False, primary_source: str = 'era5', allow_isobaric_fallback: Optional[bool] = None) -> None:
         """
         The constructor stores variable naming metadata, template strings
         and a reference to a spec object that implements file-locating
@@ -66,6 +66,11 @@ class VarDesc:
         self._spec = spec
         self.fail_on_missing = fail_on_missing
         self.group = group
+        # Whether a modlevel -> isobaric fallback is permitted when modlevel
+        # files are not found. When `None` the original behavior is
+        # preserved (fallback allowed); callers (e.g. CLI) can set this to
+        # False to disallow implicit isobaric fallbacks.
+        self.allow_isobaric_fallback = True if allow_isobaric_fallback is None else bool(allow_isobaric_fallback)
         # Which locate_* implementation to prefer: 'era5' or 'ifs'
         self._primary_source = (primary_source or 'era5').lower()
 
@@ -92,13 +97,19 @@ class VarDesc:
                 start = dt.strftime('%Y%m%d') + '00'
                 end = dt.strftime('%Y%m%d') + '23'
                 return tmpl.format(start, end)
+            if grp == 'common':
+                try:
+                    month_start = dt.replace(day=1)
+                    next_month = (month_start + datetime.timedelta(days=32)).replace(day=1)
+                    month_end = next_month - datetime.timedelta(days=1)
+                    start = month_start.strftime('%Y%m%d') + '00'
+                    end = month_end.strftime('%Y%m%d') + '23'
+                    return tmpl.format(start, end)
+                except Exception:
+                    pass
             if grp == 'modlevel':
                 start = dt.strftime('%Y%m%d%H')
                 end = (dt + datetime.timedelta(hours=5)).strftime('%Y%m%d%H')
-                return tmpl.format(start, end)
-            if grp == 'common':
-                start = dt.strftime('%Y%m%d') + '00'
-                end = dt.strftime('%Y%m%d') + '23'
                 return tmpl.format(start, end)
         return self._spec.format_template(tmpl, dt, use_hour=use_hour)
 
@@ -271,6 +282,11 @@ class VarDesc:
         Returns a found path or None.
         """
         try:
+            # If callers have explicitly disabled isobaric fallbacks (for
+            # example when the CLI did not request `--isobaric`) we must not
+            # attempt to locate isobaric alternatives.
+            if not getattr(self, 'allow_isobaric_fallback', True):
+                return None
             grp = (self.group or '').lower()
             if grp != 'modlevel' or not hasattr(self._spec, 'default_intvar_templates'):
                 return None
