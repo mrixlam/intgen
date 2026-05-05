@@ -1,60 +1,64 @@
-"""Unit tests for the input specification builders.
+#!/usr/bin/env python3
 
-This module contains tests that exercise the ERA5 and IFS input
-specification classes (`InputSpecERA5` and `InputSpecIFS`) to ensure they
-produce expected variable descriptor dictionaries and locate source files
-correctly. The tests use temporary directories provided by pytest's
-``tmp_path`` fixture so they are self-contained and filesystem-independent.
 """
+IntGen Test Suite: Input Specification Builders
 
+This module contains unit tests for the input specification builders of the IntGen project, specifically targeting the ERA5 and IFS variable descriptor construction and file locating logic. The tests ensure that the generated descriptors include the expected groupings and that file patterns are correctly resolved to candidate file paths within the specified base directory. 
+
+Author: Rubaiat Islam
+Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
+Date: February 2026
+Version: 1.0.0
+"""
 import datetime
 import os
+from pathlib import Path
 
 from intgen.core.era5_spec import InputSpecERA5
 from intgen.core.ifs_spec import InputSpecIFS
 
 
-def test_era5_descriptors_and_locator(tmp_path):
+def test_era5_descriptors_and_locator(tmp_path: 'Path') -> None:
     """
-    The test builds variable descriptors for a single datetime and checks
-    that the returned list contains at least one descriptor in the
-    ``common`` group and at least one descriptor belonging to one of the
-    vertical groups (``isobaric``, ``non_isobaric``, or ``modlevel``).
+    This test verifies that the ERA5 input specification builder generates variable descriptors with the expected groupings and that the file locator can find candidate files based on the generated patterns. It checks for the presence of both 'common' and level-based groups in the descriptors and ensures that the file locator returns a list of candidate file paths that start with the specified temporary directory. 
 
-    It also exercises the file-locating helper by passing the ERA5 file
-    pattern from a descriptor to ``locate_era5_file`` and asserting that
-    the returned candidates are a non-empty list and that the first
-    candidate path is rooted in the test's temporary directory.
+    Parameters:
+        tmp_path ('Path'): Pytest temporary directory fixture for filesystem isolation.
+
+    Returns:
+        None
     """
 
-    es = InputSpecERA5(base_dir=str(tmp_path))
-    dt = datetime.datetime(2025, 1, 1)
-    des = es.build_intvar_descriptors(False, dt)
+    era5_spec = InputSpecERA5(base_dir=str(tmp_path))
+    initialization_datetime = datetime.datetime(2025, 1, 1)
+    variable_descriptors = era5_spec.build_intvar_descriptors(False, initialization_datetime)
 
-    assert any(d['group'] == 'common' for d in des)
-    assert any(d['group'] in ('isobaric', 'non_isobaric', 'modlevel') for d in des)
+    assert any(descriptor['group'] == 'common' for descriptor in variable_descriptors)
+    assert any(descriptor['group'] in ('isobaric', 'non_isobaric', 'modlevel') for descriptor in variable_descriptors)
 
-    sample = des[0]
-    era5file = sample['ERA5file']
-    candidates = es.locate_era5_file(era5file, return_candidates=True)
+    first_descriptor = variable_descriptors[0]
+    era5_file_pattern = first_descriptor['ERA5file']
+    candidate_file_paths = era5_spec.locate_era5_file(era5_file_pattern, return_candidates=True)
 
-    assert isinstance(candidates, list) and len(candidates) >= 2
-    assert candidates[0].startswith(os.path.abspath(str(tmp_path)))
+    assert isinstance(candidate_file_paths, list) and len(candidate_file_paths) >= 2
+    assert candidate_file_paths[0].startswith(os.path.abspath(str(tmp_path)))
 
 
-def test_ifs_descriptors_monthly(tmp_path):
+def test_ifs_descriptors_monthly(tmp_path: 'Path') -> None:
     """
-    The IFS specification organizes input files under year/month-style
-    prefixes (e.g. ``202501/`` for January 2025). This test builds the
-    descriptors for January 1, 2025 and asserts that each descriptor's
-    ``IFSfile`` entry begins with the ``YYYYMM/`` prefix. It also checks
-    that both ``modlevel`` and ``common`` groups are present among the
-    descriptors.
+    This test verifies that the IFS input specification builder generates variable descriptors with the expected groupings and that the file patterns for monthly data are correctly structured. It checks for the presence of both 'modlevel' and 'common' groups in the descriptors and ensures that the IFS file paths follow the new directory structure based on the initialization date and time. 
+
+    Parameters:
+        tmp_path ('Path'): Pytest temporary directory fixture.
+
+    Returns:
+        None
     """
 
-    ispec = InputSpecIFS(base_dir=str(tmp_path))
-    dt = datetime.datetime(2025, 1, 1)
-    des = ispec.build_intvar_descriptors(False, dt)
-    assert all(d['IFSfile'].startswith('202501/') for d in des)
-    assert any(d['group'] == 'modlevel' for d in des)
-    assert any(d['group'] == 'common' for d in des)
+    ifs_spec = InputSpecIFS(base_dir=str(tmp_path))
+    initialization_datetime = datetime.datetime(2025, 1, 1, 0)
+    variable_descriptors = ifs_spec.build_intvar_descriptors(False, initialization_datetime)
+    assert all(descriptor['IFSfile'].startswith('20250101/00z/') for descriptor in variable_descriptors)
+    assert any(descriptor['group'] == 'modlevel' for descriptor in variable_descriptors)
+    assert any(descriptor['group'] == 'common' for descriptor in variable_descriptors)

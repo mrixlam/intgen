@@ -1,12 +1,21 @@
-"""Difference plotting convenience class."""
+#!/usr/bin/env python3
+
+"""
+IntGen Data Visualization Module: Difference plotting convenience class.
+
+Author: Rubaiat Islam
+Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
+Date: November 2025
+Version: 1.0.0
+"""
 from __future__ import annotations
 
 import os
 import numpy as np
-import matplotlib.pyplot as plt
-from typing import Optional
+from typing import Dict, Any
 
-from .base import BaseVisualizer, convert_to_float, SENTINEL_THRESHOLD
+from .base import BaseVisualizer, SENTINEL_THRESHOLD
 
 try:
     import cartopy.crs as ccrs
@@ -15,109 +24,71 @@ except Exception:
 
 
 class DiffPlotter(BaseVisualizer):
-    """Plot the difference between intermediate and NetCDF arrays.
+    """ A class for generating difference plots between intermediate 2-D arrays and NetCDF 2-D arrays. """
 
-    Methods
-    - plot(arr_int, arr_nc, header, outdir, fname)
-    """
+    def plot(self: "DiffPlotter", 
+             arr_int: np.ndarray, 
+             arr_nc: np.ndarray, 
+             header: Dict[str, Any], 
+             outdir: str, 
+             fname: str) -> str:
+        """
+        This method generates a difference plot between the intermediate 2-D array (`arr_int`) and the NetCDF 2-D array (`arr_nc`). It first computes the difference by subtracting `arr_nc` from `arr_int`. If a `SENTINEL_THRESHOLD` is defined, it masks out any values in the difference array where either `arr_int` or `arr_nc` exceeds this threshold by setting those values to NaN. The method then extracts grid parameters from the provided header to determine the spatial extent and resolution of the data. Depending on whether valid geographic information is available, it creates a plot using either Cartopy for geospatial plotting or a simple imshow for non-geospatial data. The resulting plot is saved as a PNG file in the specified output directory with a filename derived from the provided base filename. Finally, the method returns the filesystem path to the saved diff PNG file.  
 
-    def plot(self, arr_int: np.ndarray, arr_nc: np.ndarray, header: dict, outdir: str, fname: str) -> str:
+        Parameters:
+            arr_int (np.ndarray): The intermediate 2-D array containing the data to be compared.
+            arr_nc (np.ndarray): The NetCDF 2-D array containing the reference data for comparison.
+            header (Dict[str, Any]): A dictionary containing metadata and grid information necessary for plotting, such as starting longitude and latitude, grid spacing, and dimensions.
+            outdir (str): The directory path where the generated diff PNG file should be saved. The method will create this directory if it does not already exist.
+            fname (str): The base filename to use for the saved diff PNG file. The method will append "_diff.png" to this base name when saving the file.
+
+        Returns:
+            str: The filesystem path to the saved diff PNG file, which is constructed by combining the output directory and the modified filename. 
+        """
         os.makedirs(outdir, exist_ok=True)
-        diff = arr_int - arr_nc
+        difference_array = arr_int - arr_nc
         if SENTINEL_THRESHOLD is not None:
-            diff = diff.copy()
-            diff[np.abs(arr_int) > SENTINEL_THRESHOLD] = np.nan
-            diff[np.abs(arr_nc) > SENTINEL_THRESHOLD] = np.nan
+            difference_array = difference_array.copy()
+            difference_array[np.abs(arr_int) > SENTINEL_THRESHOLD] = np.nan
+            difference_array[np.abs(arr_nc) > SENTINEL_THRESHOLD] = np.nan
 
-        # Determine extent similar to IntermediatePlotter
-        dlon = convert_to_float(header.get("delta_longitude"))
-        dlat = convert_to_float(header.get("delta_latitude"))
-        slon = convert_to_float(header.get("startlon"))
-        slat = convert_to_float(header.get("startlat"))
-        nx = int(header.get("nx") or diff.shape[1])
-        ny = int(header.get("ny") or diff.shape[0])
-
-        extent = None
-        if slon is not None and slat is not None and dlon is not None and dlat is not None:
-            startloc = header.get("startloc")
-            if startloc and startloc.upper().startswith("SW"):
-                lon0 = slon
-                lon1 = slon + dlon * nx
-                lat0 = slat
-                lat1 = slat + dlat * ny
-            else:
-                lon0 = slon - 0.5 * dlon
-                lon1 = slon + (nx - 0.5) * dlon
-                lat0 = slat - 0.5 * dlat
-                lat1 = slat + (ny - 0.5) * dlat
-            lat_min, lat_max = (lat0, lat1) if lat0 <= lat1 else (lat1, lat0)
-            extent = (lon0, lon1, lat_min, lat_max)
-
-        use_cartopy = (extent is not None and ccrs is not None)
+        start_lon, start_lat, dlon, dlat, nx, ny, extent = self._extract_grid_params(header, difference_array)
+        use_cartopy = extent is not None and ccrs is not None
         fig, ax = self._create_figure(use_cartopy=use_cartopy)
 
         if use_cartopy:
             try:
-                # static type-checkers may not infer that dlon/dlat/slon/slat are
-                # non-None here because we entered the `use_cartopy` branch only
-                # when extent was computed. Make that explicit for the checker
-                # and convert to plain floats for arithmetic.
-                assert slon is not None and dlon is not None and slat is not None and dlat is not None and ccrs is not None
-                slon_f = float(slon)
-                slat_f = float(slat)
-                dlon_f = float(dlon)
-                dlat_f = float(dlat)
-
+                assert start_lon is not None and start_lat is not None and dlon is not None and dlat is not None and ccrs is not None
                 startloc = header.get("startloc") or ""
-                if startloc.upper().startswith("SW"):
-                    lon_edges = slon_f + dlon_f * np.arange(0, nx + 1)
-                    lat_edges = slat_f + dlat_f * np.arange(0, ny + 1)
-                else:
-                    lon_edges = (slon_f - 0.5 * dlon_f) + dlon_f * np.arange(0, nx + 1)
-                    lat_edges = (slat_f - 0.5 * dlat_f) + dlat_f * np.arange(0, ny + 1)
+                lon_edges, lat_edges = self._build_grid_edges(float(start_lon), float(start_lat), float(dlon), float(dlat), nx, ny, startloc)
 
-                # reorder longitudes to be monotonic if needed
-                lon_centers = 0.5 * (lon_edges[:-1] + lon_edges[1:])
-                lon_centers_mod = ((lon_centers + 180.0) % 360.0) - 180.0
-                order = np.argsort(lon_centers_mod)
-                lon_centers_sorted = lon_centers_mod[order]
-                lon_edges_sorted = np.concatenate([lon_centers_sorted - 0.5 * dlon_f, [lon_centers_sorted[-1] + 0.5 * dlon_f]])
+                # reorder longitudes to be monotonic
+                centers = 0.5 * (lon_edges[:-1] + lon_edges[1:])
+                centers_norm = ((centers + 180.0) % 360.0) - 180.0
+                sort_idx = np.argsort(centers_norm)
+                centers_sorted = centers_norm[sort_idx]
+                lon_edges_sorted = np.concatenate([centers_sorted - 0.5 * float(dlon), [centers_sorted[-1] + 0.5 * float(dlon)]])
 
                 if lat_edges[0] > lat_edges[-1]:
                     lat_edges_sorted = lat_edges[::-1]
-                    diff_reoriented = diff[::-1, :]
+                    diff_reoriented = difference_array[::-1, :]
                 else:
                     lat_edges_sorted = lat_edges
-                    diff_reoriented = diff
+                    diff_reoriented = difference_array
+                diff_reoriented = diff_reoriented[:, sort_idx]
 
-                diff_reoriented = diff_reoriented[:, order]
-                mesh = ax.pcolormesh(lon_edges_sorted, lat_edges_sorted, diff_reoriented, cmap="RdBu_r", shading="auto", transform=ccrs.PlateCarree())
+                artist = ax.pcolormesh(lon_edges_sorted, lat_edges_sorted, diff_reoriented, cmap="RdBu_r", shading="auto", transform=ccrs.PlateCarree())
                 self._safe_coastlines(ax)
                 self._safe_set_extent(ax, [lon_edges_sorted[0], lon_edges_sorted[-1], lat_edges_sorted[0], lat_edges_sorted[-1]], dlon=dlon, dlat=dlat)
-                cbar = fig.colorbar(mesh, orientation="horizontal", fraction=0.046, pad=0.06, ax=ax)
-                cbar.set_label(header.get("units", ""))
+                self._add_colorbar(fig, ax, artist, header.get("units", ""))
             except Exception:
-                im = ax.imshow(diff, origin="lower", cmap="RdBu_r", extent=extent)
-                cbar = fig.colorbar(im, orientation="horizontal", fraction=0.046, pad=0.06, ax=ax)
-                cbar.set_label(header.get("units", ""))
+                artist = ax.imshow(difference_array, origin="lower", cmap="RdBu_r", extent=extent)
+                self._add_colorbar(fig, ax, artist, header.get("units", ""))
         else:
-            im = ax.imshow(diff, origin="lower", cmap="RdBu_r", extent=extent)
-            cbar = fig.colorbar(im, orientation="horizontal", fraction=0.046, pad=0.06, ax=ax)
-            cbar.set_label(header.get("units", ""))
+            artist = ax.imshow(difference_array, origin="lower", cmap="RdBu_r", extent=extent)
+            self._add_colorbar(fig, ax, artist, header.get("units", ""))
 
         ax.set_title(fname)
-        outpath = os.path.join(outdir, fname.replace(" ", "_") + "_diff.png")
-        try:
-            fig.tight_layout(rect=(0, 0, 1, 0.92))
-        except Exception:
-            try:
-                plt.tight_layout()
-            except Exception:
-                pass
-        try:
-            fig.subplots_adjust(top=0.92)
-        except Exception:
-            pass
-        plt.savefig(outpath, dpi=150)
-        plt.close()
-        return outpath
+        output_file_path = os.path.join(outdir, fname.replace(" ", "_") + "_diff.png")
+        self._save_figure(fig, output_file_path)
+        return output_file_path

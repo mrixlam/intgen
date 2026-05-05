@@ -1,18 +1,16 @@
-"""Projection classes and helpers for intgen.
+#!/usr/bin/env python3
 
-This package provides a small class hierarchy for grid/projection
-representations used when writing intermediate MET files. Each
-projection class knows how to validate its parameters and produce the
-sequence of values (and associated struct formats) expected by the
-binary writer's projection-specific record.
-
-Design goals:
-- Keep projection parameter semantics explicit (start location, signed
-  deltas, grid spacing, true latitudes, earth radius, etc.).
-- Provide conversion/validation helpers for common grid types.
-- Maintain a compact API used by `intgen.core.spec_output.BinaryWriter`.
 """
+IntGen Projection Management Module: Package Shim and Public Exports
 
+This module serves as the central access point for all projection-related classes and functions within the IntGen package. It imports and re-exports the various projection classes defined in their respective submodules, providing a unified interface for users to work with different map projections. 
+
+Author: Rubaiat Islam
+Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
+Date: November 2025
+Version: 1.0.0
+"""
 from .base import Projection, StartLocation, projection_mapping
 from .latlon import LatLon
 from .mercator import Mercator

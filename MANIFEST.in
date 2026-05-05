@@ -1,0 +1,11 @@
+# Include ECMWF coefficient files
+recursive-include ecmwf_coeffs *.txt
+
+# Include documentation
+include README.md
+include LICENSE
+
+# Include configuration files
+include pyproject.toml
+include setup.cfg
+include pytest.ini

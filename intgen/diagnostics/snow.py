@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 
 """
-Surface snow diagnostics (water-equivalent mass and depth).
+IntGen Diagnostics Module: Derived Snow Products from Surface Snow Density and Effective Concentration Slabs
 
-This module implements `DiagSnow`, a compact diagnostic that buffers
-surface snow density (`SNOW_DEN`) and effective concentration (`SNOW_EC`)
-slabs at the surface sentinel (200100.0). When both inputs are present it
-computes two derived products: water-equivalent snow mass (`SNOW`,
-kg m^-2) and physical snow depth (`SNOWH`, m). Outputs are written using
-`ProductDiagnostic.write_result` so metadata and `map_source` remain
-consistent across products. The diagnostic is intentionally small and
-deterministic to make unit testing straightforward.
+This module defines the `DiagSnow` class, a diagnostic that computes water-equivalent snow mass and physical snow depth from buffered surface snow density and effective concentration slabs. The class listens for specific field and level combinations, buffers the relevant data, and performs the necessary calculations to derive the snow products. The results are written using a shared helper to ensure consistent metadata across outputs. The diagnostic is designed to be compact and deterministic, facilitating unit testing and reuse. 
 
 Author: Rubaiat Islam
 Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
 Date: November 2025
+Version: 1.0.0
 """
 
 import math
@@ -25,52 +20,42 @@ from intgen.core.constants import SURFACE_SENTINEL
 
 
 class DiagSnow(ProductDiagnostic):
-    """
-    DiagSnow buffers surface snow density (`SNOW_DEN`) and effective
-    concentration (`SNOW_EC`) slabs for the surface sentinel and computes
-    two derived products when both inputs are present: the water-equivalent
-    snow mass (`SNOW`, kg m^-2) and the physical snow depth (`SNOWH`, m).
-    Results are written using the base-class `write_result` helper so
-    outputs include consistent metadata and `map_source` attribution. The
-    diagnostic is intentionally compact and deterministic to simplify unit
-    testing and reuse.
-    """
-    def __init__(self, product_name: str | None = None, map_source: str | None = None) -> None:
+    """ Diagnostic for computing derived snow products from surface snow density and effective concentration slabs. """
+
+    def __init__(self: 'DiagSnow', 
+                 product_name: str | None = None, 
+                 map_source: str | None = None) -> None:
         """
-        This constructor forwards `product_name` and `map_source` to the
-        base `ProductDiagnostic` and initializes small internal storage
-        used to buffer surface snow density and effective concentration
-        slabs. The instance awaits both inputs for a timestep before
-        computing and writing derived products.
+        This constructor initializes the diagnostic, optionally deriving a default map source from the product name. It sets up internal buffers for surface snow density and effective concentration slabs, which will be populated during processing. 
 
         Parameters:
-            product_name (Optional[str]): Optional product name to derive a default map source.
-            map_source (Optional[str]): Explicit map/source string to use in outputs.
+            product_name (str | None): Optional name of the product, used for metadata and default map source derivation.
+            map_source (str | None): Optional explicit map source identifier. If not provided, it may be derived from the product name. 
 
         Returns:
             None
         """
-
         super().__init__(product_name=product_name, map_source=map_source)
         self.snow_den: Optional[np.ndarray] = None
         self.snow_ec: Optional[np.ndarray] = None
 
-    def process(self, field_name: str, level: float, projection: Any, header_date: str, data_slab: np.ndarray, intermediate_file: Any) -> None:
+    def process(self: 'DiagSnow', 
+                field_name: str, 
+                level: float, 
+                projection: Any, 
+                header_date: str, 
+                data_slab: np.ndarray, 
+                intermediate_file: Any) -> None:
         """
-        The method listens for `SNOW_DEN` and `SNOW_EC` at the surface
-        sentinel (200100.0). Once both the density and effective
-        concentration slabs are buffered it computes the water-equivalent
-        snow mass (`SNOW`, kg m^-2) and the physical snow depth (`SNOWH`, m)
-        and writes both products using the base-class `write_result` helper
-        so outputs carry consistent metadata and attribution.
+        This method processes incoming data slabs for surface snow density and effective concentration fields at the specified level. It buffers the relevant slabs until both are available, at which point it computes the water-equivalent snow mass and physical snow depth. The computed products are then written to the intermediate file with appropriate metadata. After processing, the internal buffers are reset to await the next set of inputs. 
 
         Parameters:
-            field_name (str): Input field name (e.g., 'SNOW_DEN' or 'SNOW_EC').
-            level (float): Vertical level identifier (use `SURFACE_SENTINEL` for surface).
-            projection (Any): Projection object or identifier for metadata.
-            header_date (str): Header date string in compact form (e.g., 'YYYY-MM-DD_HH').
-            data_slab (np.ndarray): 2-D array-like slab of field values.
-            intermediate_file (Any): Intermediate writer to which results will be written.
+            field_name (str): The name of the field being processed (e.g., 'SNOW_DEN' for snow density, 'SNOW_EC' for effective concentration).
+            level (float): The vertical level associated with the data slab, expected to be the surface sentinel value for this diagnostic.
+            projection (Any): The spatial projection information associated with the data slab, used for output metadata.
+            header_date (str): The date string from the data header, used for output metadata.
+            data_slab (np.ndarray): The actual data array for the field being processed.
+            intermediate_file (Any): A file-like object or handler where the computed snow products will be written. 
 
         Returns:
             None

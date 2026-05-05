@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
 
 """
-Near-surface (2 m) relative humidity diagnostic.
+IntGen Diagnostics Module: Two-Meter Relative Humidity Computation from Temperature and Dew-Point Slabs
 
-This module provides `DiagRH2m`, a small diagnostic that buffers 2 m
-air temperature and dew-point (or equivalent) slabs and computes percent
-relative humidity when both inputs for the 2 m sentinel (200100.0)
-are available. The computation applies an exponential Clausius–Clapeyron
-style relation (using latent heat and the water-vapor gas constant) and
-returns RH as a percentage. Results are written using the shared
-`ProductDiagnostic.write_result` helper so outputs carry consistent
-`map_source` metadata. The class is deliberately compact to simplify
-unit testing and to keep buffering local to the diagnostic.
+This module defines the `DiagRH2m` class, a diagnostic that computes two-meter relative humidity (RH) from buffered temperature and dew-point slabs. The class listens for specific field and level combinations, buffers the relevant data, and performs the RH calculation using an exponential Clausius–Clapeyron-based relation. The resulting RH percentage field is written using a shared helper to ensure consistent metadata across outputs. 
 
 Author: Rubaiat Islam
 Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
 Date: November 2025
+Version: 1.0.0
 """
 
 import math
@@ -26,27 +20,17 @@ from intgen.core.constants import SURFACE_SENTINEL
 
 
 class DiagRH2m(ProductDiagnostic):
-    """
-    DiagRH2m buffers two-meter air temperature and dew-point (or an
-    equivalent field) slabs and computes percent relative humidity when
-    both inputs are present for the 2 m sentinel level. The computation
-    uses an exponential Clausius–Clapeyron-based relation to derive RH
-    and writes the resulting percentage field using the shared
-    `write_result` helper so outputs carry consistent metadata. The
-    class is compact by design to simplify buffering behaviour and unit
-    testing.
-    """
-    def __init__(self, product_name: str | None = None, map_source: str | None = None) -> None:
+    """ Diagnostic for computing two-meter relative humidity (RH) from temperature and dew-point slabs. """
+
+    def __init__(self: 'DiagRH2m', 
+                 product_name: str | None = None, 
+                 map_source: str | None = None) -> None:
         """
-        This constructor forwards `product_name` and `map_source` to the
-        base `ProductDiagnostic` so outputs produced by this diagnostic
-        share consistent attribution metadata. The instance initializes
-        small internal buffers for two-meter temperature and dew-point
-        slabs that are populated by calls to `process`.
+        This constructor initializes the diagnostic, optionally deriving a default map source from the product name. It sets up internal buffers for temperature and dew-point slabs, which will be populated during processing. 
 
         Parameters:
-            product_name (Optional[str]): Optional product name to derive a default map source.
-            map_source (Optional[str]): Explicit map/source string to use in outputs.
+            product_name (str | None): Optional name of the product, used for metadata and default map source derivation.
+            map_source (str | None): Optional explicit map source identifier. If not provided, it may be derived from the product name. 
 
         Returns:
             None
@@ -56,22 +40,23 @@ class DiagRH2m(ProductDiagnostic):
         self.temperature_2m: Optional[np.ndarray] = None
         self.dewpoint_2m: Optional[np.ndarray] = None
 
-    def process(self, field_name: str, level: float, projection: Any, header_date: str, data_slab: np.ndarray, intermediate_file: Any) -> None:
+    def process(self: 'DiagRH2m', 
+                field_name: str, 
+                level: float, 
+                projection: Any, 
+                header_date: str, 
+                data_slab: np.ndarray, 
+                intermediate_file: Any) -> None:
         """
-        The method listens for `TT` (temperature) and `DEWPT` (dew point)
-        at the 2 m sentinel level (200100.0). Once both slabs for the
-        same time are available it computes RH using an exponential
-        Clausius–Clapeyron-based relation (using latent heat and the
-        water-vapor gas constant), writes the percentage result via the
-        shared `write_result` helper, and clears internal buffers.
+        This method processes incoming data slabs for temperature and dew-point fields at the specified level. It buffers the relevant slabs until both are available, at which point it computes the two-meter relative humidity using an exponential relation based on the Clausius–Clapeyron equation. The computed RH percentage is then written to the intermediate file with appropriate metadata. After processing, the internal buffers are reset to await the next set of inputs. 
 
         Parameters:
-            field (str): Input variable name (e.g., 'TT' or 'DEWPT').
-            xlvl (float): Vertical level identifier (use 200100.0 for 2 m).
-            proj (Any): Projection object or identifier for metadata.
-            hdate (str): Header date string in compact form (e.g., 'YYYY-MM-DD_HH').
-            slab (np.ndarray): 2-D array-like slab of field values.
-            intfile (Any): Intermediate writer to which results will be written.
+            field_name (str): The name of the field being processed (e.g., 'TT' for temperature, 'DEWPT' for dew-point).
+            level (float): The vertical level associated with the data slab, expected to be the surface sentinel value for this diagnostic.
+            projection (Any): The spatial projection information associated with the data slab, used for output metadata.
+            header_date (str): The date string from the data header, used for output metadata.
+            data_slab (np.ndarray): The actual data array for the field being processed.
+            intermediate_file (Any): A file-like object or handler where the computed RH field will be written.
 
         Returns:
             None

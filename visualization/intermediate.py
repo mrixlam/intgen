@@ -1,12 +1,21 @@
-"""Intermediate field plotting convenience class."""
+#!/usr/bin/env python3
+
+"""
+IntGen Data Visualization Module: Intermediate field plotting convenience class.
+
+Author: Rubaiat Islam
+Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
+Date: November 2025
+Version: 1.0.0
+"""
 from __future__ import annotations
 
 import os
 import numpy as np
-import matplotlib.pyplot as plt
-from typing import Optional
+from typing import Optional, Dict, Any
 
-from .base import BaseVisualizer, convert_to_float, SENTINEL_THRESHOLD
+from .base import BaseVisualizer
 from .process_int import IntermediateProcessor
 
 try:
@@ -16,103 +25,82 @@ except Exception:
 
 
 class IntermediatePlotter(BaseVisualizer):
-    """Plot a single intermediate field using a consistent API.
+    """ A class for plotting intermediate 2-D arrays to PNG images. """
 
-    Methods
-    - plot(arr, header, outdir, fname, cmap=None, vmin=None, vmax=None)
-    """
+    def plot(self: "IntermediatePlotter", 
+             arr: np.ndarray, 
+             header: Dict[str, Any], 
+             outdir: str, 
+             fname: str, 
+             cmap: str = "RdBu_r", 
+             vmin: Optional[float] = None, 
+             vmax: Optional[float] = None) -> str:
+        """
+        This method generates a plot from a 2-D array of field values and saves it as a PNG image. It first extracts grid parameters from the provided header to determine the spatial extent and resolution of the data. Depending on whether valid geographic information is available, it creates a plot using either Cartopy for geospatial plotting or a simple imshow for non-geospatial data. The method applies the specified colormap and color scaling limits, adds coastlines and extent safeguards when using Cartopy, and includes a colorbar with appropriate units. Finally, it saves the resulting plot as a PNG file in the specified output directory with a filename derived from the provided base filename, and returns the filesystem path to the saved image. 
 
-    def plot(self, arr: np.ndarray, header: dict, outdir: str, fname: str, cmap: str = "RdBu_r", vmin: Optional[float] = None, vmax: Optional[float] = None) -> str:
+        Parameters:
+            arr (np.ndarray): The 2-D array containing the field values to be plotted.
+            header (Dict[str, Any]): A dictionary containing metadata and grid information necessary for plotting, such as starting longitude and latitude, grid spacing, and dimensions.
+            outdir (str): The directory path where the generated PNG file should be saved. The method will create this directory if it does not already exist.
+            fname (str): The base filename to use for the saved PNG file. The method will append ".png" to this base name when saving the file.
+            cmap (str): The name of the Matplotlib colormap to use for rendering the plot. Defaults to "RdBu_r".
+            vmin (Optional[float]): The minimum data value for colormap scaling. If None, it will be determined automatically from the data.
+            vmax (Optional[float]): The maximum data value for colormap scaling. If None, it will be determined automatically from the data. 
+
+        Returns:
+            str: The filesystem path to the saved PNG file, which is constructed by combining the output directory and the modified filename.  
+        """
         os.makedirs(outdir, exist_ok=True)
-        extent = None
-        dlon = convert_to_float(header.get("delta_longitude"))
-        dlat = convert_to_float(header.get("delta_latitude"))
-        slon = convert_to_float(header.get("startlon"))
-        slat = convert_to_float(header.get("startlat"))
-        nx = int(header.get("nx") or arr.shape[1])
-        ny = int(header.get("ny") or arr.shape[0])
-
-        if slon is not None and slat is not None and dlon is not None and dlat is not None:
-            startloc = header.get("startloc")
-            if startloc and startloc.upper().startswith("SW"):
-                lon0 = slon
-                lon1 = slon + dlon * nx
-                lat0 = slat
-                lat1 = slat + dlat * ny
-            else:
-                lon0 = slon - 0.5 * dlon
-                lon1 = slon + (nx - 0.5) * dlon
-                lat0 = slat - 0.5 * dlat
-                lat1 = slat + (ny - 0.5) * dlat
-            lat_min, lat_max = (lat0, lat1) if lat0 <= lat1 else (lat1, lat0)
-            extent = (lon0, lon1, lat_min, lat_max)
-
-        use_cartopy = (extent is not None and ccrs is not None)
+        start_lon, start_lat, dlon, dlat, nx, ny, extent = self._extract_grid_params(header, arr)
+        use_cartopy = extent is not None and ccrs is not None
         fig, ax = self._create_figure(use_cartopy=use_cartopy)
 
         if use_cartopy:
             try:
-                assert slon is not None and dlon is not None and slat is not None and dlat is not None and ccrs is not None
-
-                slon_f = float(slon)
-                slat_f = float(slat)
-                dlon_f = float(dlon)
-                dlat_f = float(dlat)
-
+                assert start_lon is not None and start_lat is not None and dlon is not None and dlat is not None and ccrs is not None
                 startloc = header.get("startloc") or ""
-                if startloc.upper().startswith("SW"):
-                    lon_edges = slon_f + dlon_f * np.arange(0, nx + 1)
-                    lat_edges = slat_f + dlat_f * np.arange(0, ny + 1)
-                else:
-                    lon_edges = (slon_f - 0.5 * dlon_f) + dlon_f * np.arange(0, nx + 1)
-                    lat_edges = (slat_f - 0.5 * dlat_f) + dlat_f * np.arange(0, ny + 1)
-
-                mesh = ax.pcolormesh(lon_edges, lat_edges, arr, cmap=cmap, vmin=vmin, vmax=vmax, shading="auto", transform=ccrs.PlateCarree())
+                lon_edges, lat_edges = self._build_grid_edges(float(start_lon), float(start_lat), float(dlon), float(dlat), nx, ny, startloc)
+                artist = ax.pcolormesh(lon_edges, lat_edges, arr, cmap=cmap, vmin=vmin, vmax=vmax, shading="auto", transform=ccrs.PlateCarree())
                 self._safe_coastlines(ax)
                 self._safe_set_extent(ax, [lon_edges[0], lon_edges[-1], lat_edges[0], lat_edges[-1]], dlon=dlon, dlat=dlat)
-                cbar = fig.colorbar(mesh, orientation="horizontal", fraction=0.046, pad=0.06, ax=ax)
-                cbar.set_label(header.get("units", ""))
+                self._add_colorbar(fig, ax, artist, header.get("units", ""))
             except Exception:
-                im = ax.imshow(arr, origin="lower", cmap=cmap, vmin=vmin, vmax=vmax, extent=extent)
-                cbar = fig.colorbar(im, orientation="horizontal", fraction=0.046, pad=0.06, ax=ax)
-                cbar.set_label(header.get("units", ""))
+                artist = ax.imshow(arr, origin="lower", cmap=cmap, vmin=vmin, vmax=vmax, extent=extent)
+                self._add_colorbar(fig, ax, artist, header.get("units", ""))
         else:
-            im = ax.imshow(arr, origin="lower", cmap=cmap, vmin=vmin, vmax=vmax, extent=extent)
-            cbar = fig.colorbar(im, orientation="horizontal", fraction=0.046, pad=0.06, ax=ax)
-            cbar.set_label(header.get("units", ""))
+            artist = ax.imshow(arr, origin="lower", cmap=cmap, vmin=vmin, vmax=vmax, extent=extent)
+            self._add_colorbar(fig, ax, artist, header.get("units", ""))
 
         ax.set_title(fname)
-        outpath = os.path.join(outdir, fname.replace(" ", "_") + ".png")
-        try:
-            fig.tight_layout(rect=(0, 0, 1, 0.92))
-        except Exception:
-            try:
-                fig = plt.gcf()
-                fig.tight_layout(rect=(0, 0, 1, 0.92))
-            except Exception:
-                try:
-                    plt.tight_layout()
-                except Exception:
-                    pass
-        try:
-            fig.subplots_adjust(top=0.92)
-        except Exception:
-            pass
-        plt.savefig(outpath, dpi=150)
-        plt.close()
-        return outpath
+        output_file_path = os.path.join(outdir, fname.replace(" ", "_") + ".png")
+        self._save_figure(fig, output_file_path)
+        return output_file_path
 
-    def process_file(self, path: str, outdir: str, cmap: str = 'viridis', show: bool = False, mask_sentinel: bool = True):
-        """Process an intermediate file and plot all fields to `outdir` using `plot`.
-
-        Delegates file reading/parsing to `IntermediateProcessor.iterate_fields`.
+    def process_file(self: "IntermediatePlotter", 
+                     path: str, 
+                     outdir: str, 
+                     cmap: str = 'viridis', 
+                     show: bool = False, 
+                     mask_sentinel: bool = True) -> int:
         """
-        count = 0
-        proc = IntermediateProcessor()
-        for arr, header in proc.iterate_fields(path, mask_sentinel=mask_sentinel):
-            safe_field = str(header.get('field', 'FIELD')).replace(' ', '_')
-            safe_date = str(header.get('hdate', '')).replace(':', '_')
-            fname = f"{safe_field}_{safe_date}_lvl{int(header.get('xlvl', 0))}"
-            self.plot(arr, header, outdir, fname, cmap=cmap)
-            count += 1
-        return count
+        This method processes an intermediate binary file containing one or more fields, generates plots for each field using the `plot` method, and saves the resulting PNG images to the specified output directory. It iterates through each field in the intermediate file using the `IntermediateProcessor`, applies optional masking of sentinel values, and constructs output filenames based on field metadata. The method returns the total number of fields that were processed and plotted. 
+
+        Parameters:
+            path (str): The filesystem path to the intermediate binary file to be processed.
+            outdir (str): The directory path where the generated PNG files should be saved. The method will create this directory if it does not already exist.
+            cmap (str): The name of the Matplotlib colormap to use for rendering the plots. Defaults to 'viridis'.
+            show (bool): If True, displays each generated plot interactively. Defaults to False.
+            mask_sentinel (bool): If True, applies masking to sentinel values in the data before plotting. Defaults to True. 
+
+        Returns:
+            int: The total number of fields that were processed and plotted from the intermediate file.  
+        """
+        processed_field_count = 0
+        intermediate_processor = IntermediateProcessor()
+        for field_array, header in intermediate_processor.iterate_fields(path, mask_sentinel=mask_sentinel):
+            sanitized_field_name = str(header.get('field', 'FIELD')).replace(' ', '_')
+            sanitized_date_string = str(header.get('hdate', '')).replace(':', '_')
+            output_filename = f"{sanitized_field_name}_{sanitized_date_string}_lvl{int(header.get('xlvl', 0))}"
+            self.plot(field_array, header, outdir, output_filename, cmap=cmap)
+            processed_field_count += 1
+        return processed_field_count

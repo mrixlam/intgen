@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 
 """
-Base helpers for diagnostics that produce intermediate model outputs.
+IntGen Diagnostics Module: Base Class for Derived Field Computation from Data Slabs
 
-This module defines `ProductDiagnostic`, a small reusable base class that
-centralizes attribution and write logic used by diagnostic implementations.
-It records a `map_source` string (either provided directly or derived from
-an optional `product_name`) and exposes `write_result`, a thin wrapper
-around `intgen.utils.write_intermediate_data`. Housing this metadata and
-I/O convenience here keeps individual diagnostics focused on computing
-derived fields while ensuring consistent headers and attribution across
-all intermediate outputs — which simplifies testing and mocking.
+This module defines the `FileManager` class, which serves as a canonical file-location manager for downloading, validating, and processing meteorological data from various sources such as ERA5, IFS, and GFS. The `FileManager` provides methods for constructing standardized directory paths for input data and output files based on a configurable base directory. It also includes functionality to ensure the necessary directory structure exists, extract short parameter names from filenames, infer data types from filenames, locate downloaded files based on specified criteria, and print a visual representation of the directory tree. This class is designed to facilitate organized storage and retrieval of data files in the context of meteorological diagnostics workflows. 
 
 Author: Rubaiat Islam
 Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
 Date: November 2025
+Version: 1.0.0
 """
 from __future__ import annotations
 
@@ -24,29 +19,17 @@ from intgen.utils import write_intermediate_data
 
 
 class ProductDiagnostic:
-    """
-    This class stores and manages a `map_source` string used to annotate
-    intermediate outputs so all diagnostics write consistent attribution
-    metadata. It provides a small convenience method `write_result` that
-    centralizes writing 2-D slabs to the intermediate writer while ensuring
-    the `map_source` and descriptive metadata are included. By encapsulating
-    these responsibilities, concrete diagnostic implementations remain
-    focused on computing derived fields rather than handling metadata.
-    """
+    """ Base class for product-specific diagnostics that compute derived fields from data slabs. """
 
-    def __init__(self, product_name: Optional[str] = None, map_source: Optional[str] = None) -> None:
+    def __init__(self: "ProductDiagnostic", 
+                 product_name: Optional[str] = None, 
+                 map_source: Optional[str] = None) -> None:
         """
-        The constructor records a `map_source` string used by diagnostics when
-        writing fields so that output files and headers contain a consistent
-        attribution string. If `map_source` is provided it is used verbatim;
-        otherwise a product-specific default is generated from
-        `product_name` or a generic fallback is applied. This design keeps
-        diagnostic implementations lightweight and consistent.
+        This initializer sets the `map_source` attribute based on the provided `map_source` or constructs a default value using the `product_name`. The `map_source` is intended to be included in metadata when writing output data, ensuring that the provenance of the data is clearly documented. 
 
         Parameters:
-            product_name (Optional[str]): Short product name used to construct
-                a default `map_source` when `map_source` is not provided.
-            map_source (Optional[str]): Explicit map/source string to use.
+            product_name (Optional[str]): Name of the product (e.g., 'ERA5', 'IFS') to use in constructing a default `map_source` if one is not explicitly provided.
+            map_source (Optional[str]): Explicit string to use as the `map_source` in output metadata. If provided, this value takes precedence over any constructed default. 
 
         Returns:
             None
@@ -58,25 +41,27 @@ class ProductDiagnostic:
         else:
             self.map_source = 'reanalysis grid'
 
-    def write_result(self, intermediate_file: Any, data_slab: Any, level: Union[float, int], projection: Any,
-                     out_var_name: str, header_date: str, units: str, description: str) -> None:
+    def write_result(self: "ProductDiagnostic", 
+                     intermediate_file: Any, 
+                     data_slab: Any, 
+                     level: Union[float, int], 
+                     projection: Any,
+                     out_var_name: str, 
+                     header_date: str, 
+                     units: str, 
+                     description: str) -> None:
         """
-        This convenience wrapper writes a two-dimensional data slab into
-        the provided intermediate writer while ensuring the stored
-        `map_source` value is included in the output metadata. It
-        centralizes the invocation of the shared `write_intermediate_data`
-        helper so diagnostic implementations remain focused on computing
-        derived fields rather than handling headers and attribution.
+        This method writes the computed diagnostic result to an intermediate file or file-like object. It takes in the data slab containing the field values, along with metadata such as the vertical level, projection information, variable name, header date, units, and a human-readable description. The method utilizes the `write_intermediate_data` utility function to handle the actual writing process, ensuring that the output is properly formatted and includes all relevant metadata for traceability. 
 
         Parameters:
-            intfile (Any): Intermediate writer or file-like object accepting slabs.
-            slab (Any): 2-D array-like container of field data to write.
-            level (Union[float, int]): Vertical-level indicator (use sentinel for surface).
-            proj (Any): Projection object or identifier associated with the slab.
-            outVarName (str): WPS variable name to use in output headers.
-            hdate (str): Header date string (compact form) for the record.
-            units (str): Units string describing the slab values.
-            desc (str): Human-readable description of the variable.
+            intermediate_file (Any): A file path or file-like object where the output data should be written.
+            data_slab (Any): The data slab containing the computed diagnostic field values to be written.
+            level (Union[float, int]): The vertical level associated with the data slab, which may be used in metadata or for organizing output files.
+            projection (Any): Projection information that may be necessary for correctly georeferencing the output data.
+            out_var_name (str): The name of the variable to be used in the output file, which should be descriptive of the diagnostic being computed.
+            header_date (str): A string representing the date to be included in the header of the output file, providing temporal context for the data.
+            units (str): The units of the computed diagnostic field, which should be included in the metadata for clarity and proper interpretation of the results.
+            description (str): A human-readable description of the diagnostic being computed, which can be included in metadata to provide additional context for users of the output data. 
 
         Returns:
             None

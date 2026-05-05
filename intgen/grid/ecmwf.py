@@ -1,33 +1,37 @@
-"""
-ERA5-specific grid detection helpers.
+#!/usr/bin/env python3
 
-This module contains heuristics tailored to ERA5 naming conventions and
-file layouts. It exposes `detect_grid_era5` which returns one of the
-Grid subclasses defined in `intgen.grid.base`.
+"""
+IntGen Grid Management Module: ECMWF Grid Detection Logic
+
+This module implements the grid detection logic specific to ECMWF datasets, including ERA5 and IFS products. The `detect_grid_ecmwf` function uses a combination of filename heuristics and dataset inspection to determine whether the data corresponds to model levels, isobaric levels, or surface fields. It also includes logic to identify the N320 Gaussian grid based on latitude and longitude dimension sizes, and to annotate the resulting `ModelLevelGrid` instance with metadata about the source grid and whether it retains Gaussian node spacing. This module relies on the base grid classes defined in `intgen.grid.base` and uses netCDF4 for dataset handling. 
+
+Author: Rubaiat Islam
+Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
+Date: November 2025
+Version: 1.0.0
 """
 from __future__ import annotations
 
 from typing import Optional, Any
 import netCDF4
 
-from .base import ModelLevelGrid, IsobaricGrid, SurfaceGrid
+from .base import Grid, ModelLevelGrid, IsobaricGrid, SurfaceGrid
 import numpy as np
 from intgen.utils import debug
 
 
-def detect_grid_era5(filename: Optional[str] = None, dataset: Optional[Any] = None):
+def detect_grid_ecmwf(filename: Optional[str] = None, 
+                      dataset: Optional[Any] = None) -> Grid:
     """
-    ERA5-specific detector: prefer filename cues ('.ml.','.pl.','.sfc.','invariant')
-    and fall back to dataset inspection. Detection rules:
+    This function implements ECMWF-specific grid detection logic. It first checks for filename-based cues that are commonly found in ECMWF datasets (for example, substrings like `.ml.`, `.pl.`, or `.sfc.`). If a filename is provided and contains these cues, it returns the corresponding grid type immediately. If no filename cues are found, it attempts to inspect the provided dataset (or opens the file if a filename is given but no dataset is provided) to look for variables and dimensions that can indicate the grid type. For example, it checks for the presence of a `half_level` variable to identify model-level grids, and it uses the number of levels or the sizes of latitude and longitude dimensions as heuristics to distinguish between model-level and isobaric grids. If all detection methods fail, it defaults to returning a `SurfaceGrid`. 
 
-    - If filename contains '.ml.' -> ModelLevelGrid
-    - If filename contains '.pl.' -> IsobaricGrid
-    - If 'half_level' variable present -> ModelLevelGrid
-    - If 'level' present: use level count heuristic (>=100 -> model-level,
-      <=60 -> isobaric)
-    - Otherwise, inspect latitude/longitude dimension sizes as a final cue
-      (historical ERA5 layouts: model-level lat=640 lon=1280, isobaric
-      lat=721 lon=1440).
+    Parameters:
+        filename (Optional[str]): The name of the file being processed, which may contain cues about the grid type. 
+        dataset (Optional[Any]): An open netCDF4 `Dataset` or any object that exposes a `variables` mapping, which can be used to inspect for grid-related variables and dimensions. 
+
+    Returns:
+        Grid: An instance of a `Grid` subclass that best matches the detected grid type based on the provided inputs. 
     """
     if filename:
         base = filename.lower()
@@ -37,9 +41,6 @@ def detect_grid_era5(filename: Optional[str] = None, dataset: Optional[Any] = No
             return IsobaricGrid()
         if ".sfc." in base or ".oper.an.sfc" in base:
             return SurfaceGrid()
-        if ".invariant." in base:
-            return SurfaceGrid()
-
     # If a filename was provided but no opened dataset, try opening it
     opened_here = None
     if dataset is None and filename:
@@ -53,7 +54,7 @@ def detect_grid_era5(filename: Optional[str] = None, dataset: Optional[Any] = No
         try:
             # Prefer explicit half_level -> model-level
             if "half_level" in dataset.variables:
-                debug("detect_grid_era5: detected 'half_level' -> ModelLevelGrid")
+                debug("detect_grid_ecmwf: detected 'half_level' -> ModelLevelGrid")
                 # If lat/lon sizes indicate the NCAR DSS-transformed
                 # N320 Gaussian grid (640 x 1280), annotate the
                 # ModelLevelGrid instance with Gaussian metadata.
@@ -112,7 +113,7 @@ def detect_grid_era5(filename: Optional[str] = None, dataset: Optional[Any] = No
                 try:
                     # get length of level dimension
                     num_levels = int(np.asarray(dataset.variables["level"].shape[0]))
-                    debug("detect_grid_era5: level count = {}", num_levels)
+                    debug("detect_grid_ecmwf: level count = {}", num_levels)
                     if num_levels >= 100:
                         if opened_here is not None:
                             try:
@@ -149,9 +150,9 @@ def detect_grid_era5(filename: Optional[str] = None, dataset: Optional[Any] = No
                     except Exception:
                         longitude_count = None
                     break
-            debug("detect_grid_era5: lat_len={}, lon_len={}", latitude_count, longitude_count)
+            debug("detect_grid_ecmwf: lat_len={}, lon_len={}", latitude_count, longitude_count)
 
-            # Heuristic mapping observed in ERA5 archives
+            # Heuristic mapping observed in ECMWF archives (ERA5 and IFS)
             if latitude_count == 640 or longitude_count == 1280:
                 if opened_here is not None:
                     try:
@@ -177,3 +178,4 @@ def detect_grid_era5(filename: Optional[str] = None, dataset: Optional[Any] = No
             pass
 
     return SurfaceGrid()
+

@@ -1,0 +1,1559 @@
+{
+  "version": "1.0",
+  "mars_params": {
+    "8.128": {
+      "name": "ro",
+      "long_name": "Runoff",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "27.128": {
+      "name": "cvl",
+      "long_name": "Low vegetation cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "28.128": {
+      "name": "cvh",
+      "long_name": "High vegetation cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "29.128": {
+      "name": "tvl",
+      "long_name": "Type of low vegetation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "30.128": {
+      "name": "tvh",
+      "long_name": "Type of high vegetation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "31.128": {
+      "name": "ci",
+      "long_name": "Sea-ice cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "32.128": {
+      "name": "asn",
+      "long_name": "Snow albedo",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "33.128": {
+      "name": "rsn",
+      "long_name": "Snow density",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "34.128": {
+      "name": "sst",
+      "long_name": "Sea surface temperature",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "35.128": {
+      "name": "istl1",
+      "long_name": "Ice temperature layer 1",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "36.128": {
+      "name": "istl2",
+      "long_name": "Ice temperature layer 2",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "37.128": {
+      "name": "istl3",
+      "long_name": "Ice temperature layer 3",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "38.128": {
+      "name": "istl4",
+      "long_name": "Ice temperature layer 4",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "39.128": {
+      "name": "swvl1",
+      "long_name": "Volumetric soil water layer 1",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "40.128": {
+      "name": "swvl2",
+      "long_name": "Volumetric soil water layer 2",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "41.128": {
+      "name": "swvl3",
+      "long_name": "Volumetric soil water layer 3",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "42.128": {
+      "name": "swvl4",
+      "long_name": "Volumetric soil water layer 4",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "43.128": {
+      "name": "slt",
+      "long_name": "Soil type",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "44.128": {
+      "name": "es",
+      "long_name": "Snow evaporation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "45.128": {
+      "name": "smlt",
+      "long_name": "Snowmelt",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "49.128": {
+      "name": "10fg",
+      "long_name": "10 metre wind gust",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "50.128": {
+      "name": "lspf",
+      "long_name": "Large-scale precipitation fraction",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "54.128": {
+      "name": "pres",
+      "long_name": "Pressure",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        }
+      }
+    },
+    "57.128": {
+      "name": "uvb",
+      "long_name": "UV visible solar radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "58.128": {
+      "name": "par",
+      "long_name": "Photosynthetically active radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "59.128": {
+      "name": "cape",
+      "long_name": "Convective available potential energy",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "60.128": {
+      "name": "pv",
+      "long_name": "Potential vorticity",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        }
+      }
+    },
+    "66.128": {
+      "name": "lai_lv",
+      "long_name": "Leaf area index, low vegetation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "67.128": {
+      "name": "lai_hv",
+      "long_name": "Leaf area index, high vegetation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "75.128": {
+      "name": "crwc",
+      "long_name": "Cloud rain water content",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "76.128": {
+      "name": "cswc",
+      "long_name": "Cloud snow water content",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "77.128": {
+      "name": "etadot",
+      "long_name": "Eta-dot vertical velocity",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "129.128": {
+      "name": "z",
+      "long_name": "Geopotential",
+      "datasets": {
+        "ifs_pl": {
+          "common": true
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": true
+        },
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "130.128": {
+      "name": "t",
+      "long_name": "Temperature",
+      "datasets": {
+        "ifs_pl": {
+          "common": true
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": true
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "131.128": {
+      "name": "u",
+      "long_name": "U component of wind",
+      "datasets": {
+        "ifs_pl": {
+          "common": true
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": true
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "132.128": {
+      "name": "v",
+      "long_name": "V component of wind",
+      "datasets": {
+        "ifs_pl": {
+          "common": true
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": true
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "133.128": {
+      "name": "q",
+      "long_name": "Specific humidity",
+      "datasets": {
+        "ifs_pl": {
+          "common": true
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": true
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "134.128": {
+      "name": "sp",
+      "long_name": "Surface pressure",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "135.128": {
+      "name": "w",
+      "long_name": "Vertical velocity",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "138.128": {
+      "name": "vo",
+      "long_name": "Vorticity",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "139.128": {
+      "name": "stl1",
+      "long_name": "Soil temperature level 1",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "141.128": {
+      "name": "sd",
+      "long_name": "Snow depth (water equivalent)",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "142.128": {
+      "name": "lsp",
+      "long_name": "Large-scale precipitation (accumulated)",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "143.128": {
+      "name": "cp",
+      "long_name": "Convective precipitation (accumulated)",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "144.128": {
+      "name": "sf",
+      "long_name": "Snowfall (accumulated)",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "146.128": {
+      "name": "sshf",
+      "long_name": "Surface sensible heat flux",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "147.128": {
+      "name": "slhf",
+      "long_name": "Surface latent heat flux",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "151.128": {
+      "name": "msl",
+      "long_name": "Mean sea level pressure",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "152.128": {
+      "name": "lnsp",
+      "long_name": "Log of surface pressure (level 1)",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": true
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "155.128": {
+      "name": "d",
+      "long_name": "Divergence",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "157.128": {
+      "name": "r",
+      "long_name": "Relative humidity",
+      "datasets": {
+        "ifs_pl": {
+          "common": true
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "159.128": {
+      "name": "blh",
+      "long_name": "Boundary layer height",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "160.128": {
+      "name": "sdor",
+      "long_name": "Standard deviation of orography",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "161.128": {
+      "name": "isor",
+      "long_name": "Anisotropy of sub-gridscale orography",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "162.128": {
+      "name": "anor",
+      "long_name": "Angle of sub-gridscale orography",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "163.128": {
+      "name": "slor",
+      "long_name": "Slope of sub-gridscale orography",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "164.128": {
+      "name": "tcc",
+      "long_name": "Total cloud cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "165.128": {
+      "name": "u10",
+      "long_name": "10 metre U wind component",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "166.128": {
+      "name": "v10",
+      "long_name": "10 metre V wind component",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "167.128": {
+      "name": "t2m",
+      "long_name": "2 metre temperature",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "168.128": {
+      "name": "d2m",
+      "long_name": "2 metre dewpoint temperature",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "169.128": {
+      "name": "ssrd",
+      "long_name": "Surface solar radiation downwards",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "170.128": {
+      "name": "stl2",
+      "long_name": "Soil temperature level 2",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "172.128": {
+      "name": "lsm",
+      "long_name": "Land-sea mask",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "173.128": {
+      "name": "sr",
+      "long_name": "Surface roughness",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "174.128": {
+      "name": "al",
+      "long_name": "Albedo",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "175.128": {
+      "name": "strd",
+      "long_name": "Surface thermal radiation downwards",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "176.128": {
+      "name": "ssr",
+      "long_name": "Surface net solar radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "177.128": {
+      "name": "str",
+      "long_name": "Surface net thermal radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "178.128": {
+      "name": "tsr",
+      "long_name": "Top net solar radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "179.128": {
+      "name": "ttr",
+      "long_name": "Top net thermal radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "180.128": {
+      "name": "ewss",
+      "long_name": "Eastward turbulent surface stress",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "181.128": {
+      "name": "nsss",
+      "long_name": "Northward turbulent surface stress",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "182.128": {
+      "name": "e",
+      "long_name": "Evaporation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "183.128": {
+      "name": "stl3",
+      "long_name": "Soil temperature level 3",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "186.128": {
+      "name": "lcc",
+      "long_name": "Low cloud cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "187.128": {
+      "name": "mcc",
+      "long_name": "Medium cloud cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "188.128": {
+      "name": "hcc",
+      "long_name": "High cloud cover",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "198.128": {
+      "name": "src",
+      "long_name": "Skin reservoir content",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "203.128": {
+      "name": "o3",
+      "long_name": "Ozone mass mixing ratio",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "205.128": {
+      "name": "ro",
+      "long_name": "Runoff",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "207.128": {
+      "name": "10si",
+      "long_name": "10 metre wind speed",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "212.128": {
+      "name": "tisr",
+      "long_name": "TOA incident solar radiation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "217.128": {
+      "name": "o3",
+      "long_name": "Ozone mass mixing ratio",
+      "datasets": {
+        "ifs_an_ml": {
+          "common": false
+        }
+      }
+    },
+    "228.128": {
+      "name": "tp",
+      "long_name": "Total precipitation (accumulated)",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": true
+        },
+        "ifs_fc_sfc": {
+          "common": true
+        }
+      }
+    },
+    "235.128": {
+      "name": "skt",
+      "long_name": "Skin temperature",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "236.128": {
+      "name": "stl4",
+      "long_name": "Soil temperature level 4",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "246.128": {
+      "name": "clwc",
+      "long_name": "Cloud liquid water content",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "247.128": {
+      "name": "ciwc",
+      "long_name": "Cloud ice water content",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "248.128": {
+      "name": "cc",
+      "long_name": "Fraction of cloud cover",
+      "datasets": {
+        "ifs_pl": {
+          "common": false
+        },
+        "ifs_an_ml": {
+          "common": false
+        },
+        "ifs_fc_ml": {
+          "common": false
+        },
+        "era5_ml": {
+          "common": false
+        }
+      }
+    },
+    "228001.128": {
+      "name": "cin",
+      "long_name": "Convective inhibition",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228017.128": {
+      "name": "bld",
+      "long_name": "Boundary layer dissipation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228028.128": {
+      "name": "i10fg",
+      "long_name": "Instantaneous 10 metre wind gust",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228141.128": {
+      "name": "sde",
+      "long_name": "Snow depth",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228246.128": {
+      "name": "100u",
+      "long_name": "100 metre U wind component",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228247.128": {
+      "name": "100v",
+      "long_name": "100 metre V wind component",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228249.128": {
+      "name": "i10fg",
+      "long_name": "Instantaneous 10 metre wind gust",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "228251.128": {
+      "name": "pev",
+      "long_name": "Potential evaporation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "260015.128": {
+      "name": "tprate",
+      "long_name": "Total precipitation rate",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        },
+        "ifs_fc_sfc": {
+          "common": false
+        }
+      }
+    },
+    "260057.128": {
+      "name": "meg",
+      "long_name": "Mean eastward gravity wave surface stress",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "260058.128": {
+      "name": "mng",
+      "long_name": "Mean northward gravity wave surface stress",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "260059.128": {
+      "name": "gwdu",
+      "long_name": "Gravity wave dissipation",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    },
+    "260086.128": {
+      "name": "mslma",
+      "long_name": "Mean sea level pressure (EDA)",
+      "datasets": {
+        "ifs_an_sfc": {
+          "common": false
+        }
+      }
+    }
+  },
+  "era5_sfc_params": [
+    {
+      "key": "sp",
+      "code": "134.128",
+      "cds_name": "surface_pressure",
+      "long_name": "Surface pressure (Pa)"
+    },
+    {
+      "key": "msl",
+      "code": "151.128",
+      "cds_name": "mean_sea_level_pressure",
+      "long_name": "Mean sea-level pressure (Pa)"
+    },
+    {
+      "key": "z",
+      "code": "129.128",
+      "cds_name": "geopotential",
+      "long_name": "Surface geopotential / orography (m²/s²)"
+    },
+    {
+      "key": "t2m",
+      "code": "167.128",
+      "cds_name": "2m_temperature",
+      "long_name": "2 m temperature (K)"
+    },
+    {
+      "key": "d2m",
+      "code": "168.128",
+      "cds_name": "2m_dewpoint_temperature",
+      "long_name": "2 m dewpoint temperature (K)"
+    },
+    {
+      "key": "skt",
+      "code": "235.128",
+      "cds_name": "skin_temperature",
+      "long_name": "Skin temperature (K)"
+    },
+    {
+      "key": "u10",
+      "code": "165.128",
+      "cds_name": "10m_u_component_of_wind",
+      "long_name": "10 m U wind component (m/s)"
+    },
+    {
+      "key": "v10",
+      "code": "166.128",
+      "cds_name": "10m_v_component_of_wind",
+      "long_name": "10 m V wind component (m/s)"
+    },
+    {
+      "key": "u100",
+      "code": "228246.128",
+      "cds_name": "100m_u_component_of_wind",
+      "long_name": "100 m U wind component (m/s)"
+    },
+    {
+      "key": "v100",
+      "code": "228247.128",
+      "cds_name": "100m_v_component_of_wind",
+      "long_name": "100 m V wind component (m/s)"
+    },
+    {
+      "key": "sst",
+      "code": "34.128",
+      "cds_name": "sea_surface_temperature",
+      "long_name": "Sea surface temperature (K)"
+    },
+    {
+      "key": "ci",
+      "code": "31.128",
+      "cds_name": "sea_ice_cover",
+      "long_name": "Sea ice cover (0–1)"
+    },
+    {
+      "key": "sd",
+      "code": "141.128",
+      "cds_name": "snow_depth",
+      "long_name": "Snow depth (m w.e.)"
+    },
+    {
+      "key": "rsn",
+      "code": "33.128",
+      "cds_name": "snow_density",
+      "long_name": "Snow density (kg/m³)"
+    },
+    {
+      "key": "stl1",
+      "code": "139.128",
+      "cds_name": "soil_temperature_level_1",
+      "long_name": "Soil temperature level 1 — 0–7 cm (K)"
+    },
+    {
+      "key": "stl2",
+      "code": "170.128",
+      "cds_name": "soil_temperature_level_2",
+      "long_name": "Soil temperature level 2 — 7–28 cm (K)"
+    },
+    {
+      "key": "stl3",
+      "code": "183.128",
+      "cds_name": "soil_temperature_level_3",
+      "long_name": "Soil temperature level 3 — 28–100 cm (K)"
+    },
+    {
+      "key": "stl4",
+      "code": "236.128",
+      "cds_name": "soil_temperature_level_4",
+      "long_name": "Soil temperature level 4 — 100–289 cm (K)"
+    },
+    {
+      "key": "swvl1",
+      "code": "40.128",
+      "cds_name": "volumetric_soil_water_layer_1",
+      "long_name": "Volumetric soil water layer 1 — 0–7 cm (m³/m³)"
+    },
+    {
+      "key": "swvl2",
+      "code": "41.128",
+      "cds_name": "volumetric_soil_water_layer_2",
+      "long_name": "Volumetric soil water layer 2 — 7–28 cm (m³/m³)"
+    },
+    {
+      "key": "swvl3",
+      "code": "42.128",
+      "cds_name": "volumetric_soil_water_layer_3",
+      "long_name": "Volumetric soil water layer 3 — 28–100 cm (m³/m³)"
+    },
+    {
+      "key": "swvl4",
+      "code": "43.128",
+      "cds_name": "volumetric_soil_water_layer_4",
+      "long_name": "Volumetric soil water layer 4 — 100–289 cm (m³/m³)"
+    },
+    {
+      "key": "lsm",
+      "code": "172.128",
+      "cds_name": "land_sea_mask",
+      "long_name": "Land–sea mask (0–1)"
+    },
+    {
+      "key": "ssrd",
+      "code": "169.128",
+      "cds_name": "surface_solar_radiation_downwards",
+      "long_name": "Surface solar radiation downwards (J/m²)"
+    },
+    {
+      "key": "strd",
+      "code": "175.128",
+      "cds_name": "surface_thermal_radiation_downwards",
+      "long_name": "Surface thermal radiation downwards (J/m²)"
+    },
+    {
+      "key": "ssr",
+      "code": "176.128",
+      "cds_name": "surface_net_solar_radiation",
+      "long_name": "Surface net solar radiation (J/m²)"
+    },
+    {
+      "key": "str",
+      "code": "177.128",
+      "cds_name": "surface_net_thermal_radiation",
+      "long_name": "Surface net thermal radiation (J/m²)"
+    },
+    {
+      "key": "tp",
+      "code": "228.128",
+      "cds_name": "total_precipitation",
+      "long_name": "Total precipitation (m)"
+    },
+    {
+      "key": "cp",
+      "code": "143.128",
+      "cds_name": "convective_precipitation",
+      "long_name": "Convective precipitation (m)"
+    }
+  ],
+  "era5_sfc_groups": {
+    "wps": [
+      "sp",
+      "msl",
+      "t2m",
+      "d2m",
+      "u10",
+      "v10",
+      "sst",
+      "ci",
+      "sd",
+      "stl1",
+      "stl2",
+      "stl3",
+      "stl4",
+      "swvl1",
+      "swvl2",
+      "swvl3",
+      "swvl4",
+      "lsm",
+      "skt",
+      "z"
+    ],
+    "soil": [
+      "stl1",
+      "stl2",
+      "stl3",
+      "stl4",
+      "swvl1",
+      "swvl2",
+      "swvl3",
+      "swvl4"
+    ],
+    "radiation": [
+      "ssrd",
+      "strd",
+      "ssr",
+      "str"
+    ],
+    "wind": [
+      "u10",
+      "v10",
+      "u100",
+      "v100"
+    ],
+    "temp": [
+      "t2m",
+      "d2m",
+      "skt",
+      "sst"
+    ]
+  },
+  "constants": {
+    "era5_ml": {
+      "default_levelist": "1/to/137",
+      "lnsp_levelist": "1"
+    }
+  }
+}

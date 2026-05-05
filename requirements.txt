@@ -1,0 +1,18 @@
+# Core runtime dependencies
+numpy
+netCDF4
+pygrib
+pytest
+black
+isort
+flake8
+cdsapi
+ecmwf-api-client
+
+# Optional: ERA5 downloads (intgen/download/era5_ml.py, era5_sfc.py)
+# cdsapi
+
+# Optional: IFS downloads (intgen/download/ifs_*.py)
+# ecmwf-api-client
+
+# GFS downloads (intgen/download/gfs_fc_pl.py) use Python stdlib only (urllib.request)

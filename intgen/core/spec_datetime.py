@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
 
 """
-Date/time utilities and compact timestamp helpers.
+IntGen Core Module: Date and Time Utilities for Compact Timestamp Handling
 
-`SpecDateTime` provides small, stateless helpers used throughout the
-codebase to format, parse, and compute canonical time boundaries used
-for filenames and dataset selection (for example 6-hour windows,
-daily/monthly starts and ends). The methods are deliberately simple and
-static so callers can import and use them without instantiation or
-side-effects; this makes them easy to mock in unit tests. Typical
-helpers include conversions between integer timestamps, compact
-strings ('YYYY-MM-DD_HH' and 'YYYYMMDDHH'), and convenience routines
-for computing windowed start/end times.
+This module provides a collection of static methods for handling date and time conversions, formatting, and parsing in a consistent way across the IntGen codebase. The `SpecDateTime` class includes methods to convert integer timestamps to formatted strings, parse compact timestamp strings into components, convert compact strings to `datetime` objects, and retrieve the current UTC time as a timezone-aware `datetime`. By centralizing these utilities, we ensure that all date/time handling in IntGen follows the same conventions and formats, making it easier to maintain and extend in the future. 
 
 Author: Rubaiat Islam
 Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
 Date: November 2025
+Version: 1.0.0
 """
 
 from __future__ import annotations
@@ -25,25 +19,18 @@ from typing import Tuple
 
 
 class SpecDateTime:
-    """
-    Utility methods for date/time conversions and boundaries.
-    All methods are static so they can be used without instantiating the
-    class. This keeps usage explicit (e.g. `SpecDateTime.days_in_month`).
-    """
+    """ Collection of static methods for date/time conversions and compact timestamp handling. """
 
     @staticmethod
     def intdate_to_string(utc_int: int) -> str:
         """
-        This helper accepts legacy integer timestamps and returns a
-        human- and filename-friendly representation including zeroed minutes
-        and seconds. It centralizes formatting used by logging and header
-        generation so callers get consistent timestamp output across the codebase.
+        This method converts an integer timestamp in the format `YYYYMMDDHH` to a formatted datetime string in the form `YYYY-MM-DD_HH:00:00`. It extracts the year, month, day, and hour components from the integer using integer division and modulus operations, and then formats them into the desired string representation. This utility is useful for converting compact integer timestamps into a more human-readable format that can be used in filenames, headers, or logs. 
 
         Parameters:
-            utc_int (int): Integer timestamp formatted as YYYYMMDDHH.
+            utc_int (int): Integer timestamp in the format `YYYYMMDDHH` representing a specific UTC date and hour. 
 
         Returns:
-            str: Formatted datetime string in the form 'YYYY-MM-DD_HH:00:00'.
+            str: Formatted datetime string in the form `YYYY-MM-DD_HH:00:00` corresponding to the input integer timestamp. 
         """
         year = utc_int // 1000000
         month = (utc_int // 10000) % 100
@@ -54,32 +41,26 @@ class SpecDateTime:
     @staticmethod
     def datetime_to_string(dt: datetime.datetime) -> str:
         """
-        Returns a string of the pattern 'YYYY-MM-DD_HH' omitting minutes and
-        seconds; this compact form is used extensively for filenames and
-        dataset identifiers. The helper preserves the hour component and
-        intentionally omits timezone information — callers should normalize to UTC when required.
+        This method converts a `datetime.datetime` object to a compact timestamp string in the format `YYYY-MM-DD_HH`. It extracts the year, month, day, and hour components from the `datetime` object and formats them into the specified string representation. This utility is useful for generating compact timestamp strings that can be used in filenames, headers, or logs while still being human-readable. 
 
         Parameters:
-            dt (datetime.datetime): Datetime object to format.
+            dt (datetime.datetime): A `datetime` object representing a specific date and time, typically in UTC. 
 
         Returns:
-            str: Formatted compact string 'YYYY-MM-DD_HH'.
+            str: Compact timestamp string in the format `YYYY-MM-DD_HH` corresponding to the input `datetime` object.  
         """
         return '{:04d}-{:02d}-{:02d}_{:02d}'.format(dt.year, dt.month, dt.day, dt.hour)
 
     @staticmethod
     def parse_compact_to_components(s: str) -> Tuple[int, int, int, int]:
         """
-        Accepts strings in the canonical 'YYYY-MM-DD_HH' form as well as
-        digit-only variants (e.g., 'YYYYMMDDHH' or 'YYYYMMDD'). Returns a
-        tuple of integers (year, month, day, hour) suitable for constructing
-        `datetime` objects or for numeric comparisons.
+        This method parses a compact timestamp string, which can be in the form `YYYY-MM-DD_HH` or `YYYYMMDDHH`, and extracts the year, month, day, and hour components as integers. It first checks for the presence of dashes to determine the format of the input string. If dashes are present, it splits the string accordingly; if not, it extracts digits directly. The method then returns a tuple containing the parsed components in the order of (year, month, day, hour). This utility is essential for converting compact timestamp strings into their individual components for further processing or conversion to `datetime` objects. 
 
         Parameters:
-            s (str): Timestamp string like '2025-11-22_12' or '2025112212'.
+            s (str): Compact timestamp string, either in the format `YYYY-MM-DD_HH` or `YYYYMMDDHH`, representing a specific date and hour. 
 
         Returns:
-            Tuple[int, int, int, int]: Tuple `(year, month, day, hour)` parsed from `s`.
+            Tuple[int, int, int, int]: A tuple containing the parsed components (year, month, day, hour) as integers extracted from the input string.  
         """
         if '-' in s:
             parts = s.split('-')
@@ -111,17 +92,13 @@ class SpecDateTime:
     @staticmethod
     def compact_string_to_datetime(s: str) -> datetime.datetime:
         """
-        This helper accepts canonical compact strings (e.g. 'YYYY-MM-DD_HH')
-        and returns a `datetime.datetime` constructed from the parsed
-        components. The returned object is timezone-naive and represents the
-        specified UTC hour — callers should attach tzinfo if a timezone-aware
-        value is required.
+        This method converts a compact timestamp string in the format `YYYY-MM-DD_HH` or `YYYYMMDDHH` to a timezone-naive `datetime.datetime` object. It first calls the `parse_compact_to_components` method to extract the year, month, day, and hour components from the input string. Then, it constructs and returns a `datetime.datetime` object using these components. The resulting `datetime` is timezone-naive, meaning it does not have any timezone information attached, and is typically assumed to be in UTC for consistency across the IntGen codebase. This utility is crucial for converting compact timestamp strings into `datetime` objects that can be used for arithmetic, comparisons, or formatting in other parts of the code. 
 
         Parameters:
-            s (str): Timestamp string like '2025-11-22_12'.
+            s (str): Compact timestamp string in the format `YYYY-MM-DD_HH` or `YYYYMMDDHH`, representing a specific date and hour. 
 
         Returns:
-            datetime.datetime: Timezone-naive `datetime` for the parsed hour.
+            datetime.datetime: A timezone-naive `datetime` object corresponding to the input compact timestamp string. 
         """
         yyyy, mm, dd, hh = SpecDateTime.parse_compact_to_components(s)
         return datetime.datetime(yyyy, mm, dd, hh)
@@ -129,17 +106,13 @@ class SpecDateTime:
     @staticmethod
     def current_utc_datetime() -> datetime.datetime:
         """
-        This convenience wrapper centralizes access to the current UTC time
-        and returns a timezone-aware `datetime` with `datetime.timezone.utc`.
-        Using this helper instead of calling `datetime.datetime.utcnow()`
-        directly makes it easier to mock time in tests and ensures callers
-        consistently receive UTC-aware objects suitable for arithmetic.
+        This method retrieves the current date and time in UTC as a timezone-aware `datetime.datetime` object. It uses the `datetime.datetime.now()` function with the `datetime.timezone.utc` argument to ensure that the resulting `datetime` is aware of its timezone and is set to UTC. This utility is essential for obtaining the current UTC time in a consistent format that can be used for timestamping, logging, or any operations that require knowledge of the current time in UTC. 
 
         Parameters:
             None
 
         Returns:
-            datetime.datetime: Timezone-aware UTC `datetime.datetime` set to now.
+            datetime.datetime: A timezone-aware `datetime` object representing the current date and time in UTC. 
         """
         return datetime.datetime.now(datetime.timezone.utc)
 

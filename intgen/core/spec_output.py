@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
 
 """
-Intermediate output writer utilities and Fortran-style packing helpers.
+IntGen Core Module: Specification and Output Utilities for Intermediate MET Files
 
-This module provides the binary/text writer helpers used to emit the
-project's intermediate MET files. It includes utilities for packing and
-writing Fortran-style unformatted records (`write_fortran_unformatted_record`),
-an opinionated `BinaryWriter` implementation that exposes
-`write_next_met_field`, and small factory functions (`set_output_dir`,
-`get_intermediate_writer`) used by the CLI and processor to obtain
-writers configured for the desired output directory and format. The
-helpers here are focused on low-level packing and file layout; higher
-level metadata assembly is performed by the caller before calling the
-writer APIs.
+This module provides functions and classes to write intermediate output files in the WPS binary format. It includes low-level utilities for packing data into Fortran-style unformatted records, as well as a `BinaryWriter` class that manages an open file and provides a method to write MET fields with the appropriate headers and metadata. The module also includes a factory function to obtain writer instances and a function to set the global output directory for intermediate files. 
 
 Author: Rubaiat Islam
 Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
 Date: November 2025
+Version: 1.0.0
 """
-
 from __future__ import annotations
 
 import os
@@ -29,10 +21,12 @@ from enum import Enum
 from numpy.typing import NDArray
 from typing import Any, Iterable, Sequence, Optional, Union, BinaryIO
 
-from ..projection import Projection, StartLocation
+from ..projection import Projection
 
 
 class StructFormats(Enum):
+    """ Define struct format codes for packing data into Fortran-style unformatted records."""
+
     NULL = "x"
     CHAR = "c"
     SCHAR = "b"
@@ -50,15 +44,15 @@ class StructFormats(Enum):
     ARRCHAR = "s"
     PCHAR = "p"
 
-    def to_dtype(self) -> Optional[str]:
+    def to_dtype(self: "StructFormats") -> Optional[str]:
         """
-        For integer and floating-point enum members this helper returns a
-        numpy dtype suffix such as 'f4' or 'i8' that can be combined with an
-        endianness prefix when creating arrays. For non-numeric formats the
-        function returns `None`.
+        This method maps the struct format code to a corresponding NumPy dtype suffix for numeric types. It checks if the format name indicates an integer or floating-point type and extracts the bit width to construct the appropriate dtype string (e.g., 'i4' for INT32, 'f4' for FP32). For non-numeric formats such as character types, it returns `None` since they do not have a direct NumPy dtype representation in this context. 
+
+        Parameters:
+            None
 
         Returns:
-            Optional[str]: Numpy dtype suffix like 'f4' or 'i8', or `None`.
+            Optional[str]: A string representing the NumPy dtype suffix for numeric formats (e.g., 'i4', 'f4'), or `None` for non-numeric formats. 
         """
         if "INT" in self.name or "FP" in self.name:
             if self.name.startswith("FP"):
@@ -71,23 +65,22 @@ class StructFormats(Enum):
 
 
 class StructEndian(Enum):
+    """ Define endianness codes for struct packing. """
     BIG = ">"
     LITTLE = "<"
 
 
-def fortran_record_size(data: Union[Sequence[Any], NDArray[Any]], fmt: Union[StructFormats, Sequence[StructFormats]]) -> int:
+def fortran_record_size(data: Union[Sequence[Any], NDArray[Any]], 
+                        fmt: Union[StructFormats, Sequence[StructFormats]]) -> int:
     """
-    The function accepts either a single `StructFormats` value or a
-    parallel sequence of format codes. It correctly handles variable-length
-    character fields and numpy arrays when calculating the total number of
-    bytes that will be written for the payload.
+    This helper function calculates the total number of bytes required to represent a given sequence of data elements when packed according to specified struct format codes. It supports both scalar formats (where a single format code applies to all elements) and per-element format lists (where each element has its own format code). For character formats, it accounts for the length of the string to determine the byte size. The function also handles numpy arrays by using their size and the appropriate dtype mapping when calculating the total byte count. 
 
     Parameters:
-        data (Sequence): Sequence of data elements or a single sequence (e.g. numpy array) to measure.
-        fmt (Union[StructFormats, Sequence[StructFormats]]): Single format code or a sequence of format codes matching `data`.
+        data (Union[Sequence[Any], NDArray[Any]]): The sequence of data elements (or a numpy array) for which to calculate the packed byte size.
+        fmt (Union[StructFormats, Sequence[StructFormats]]): The struct format code(s) describing how each element in `data` will be packed. This can be a single `StructFormats` value applied to all elements or a sequence of `StructFormats` values corresponding to each element. 
 
     Returns:
-        int: Total number of bytes required to represent the payload.
+        int: The total number of bytes that will be required to pack the provided data according to the specified format(s). 
     """
     total_bytes = 0
     is_iterable = isinstance(fmt, Iterable)
@@ -100,55 +93,49 @@ def fortran_record_size(data: Union[Sequence[Any], NDArray[Any]], fmt: Union[Str
         fmt_code = fmt.value
 
     if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value or is_iterable:
-        for i, element in enumerate(data):
+        for format_index, data_element in enumerate(data):
             if is_iterable:
-                fmt_code = fmt[i].value
+                fmt_code = fmt[format_index].value
 
-            count = ""
+            char_field_width = ""
 
             if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value:
-                count = str(len(element))
+                char_field_width = str(len(data_element))
 
-            total_bytes += struct.calcsize(count + (fmt_code or ''))
+            total_bytes += struct.calcsize(char_field_width + (fmt_code or ''))
     else:
-        total_elems = len(data)
+        total_element_count = len(data)
 
         if np is not None and isinstance(data, np.ndarray):
-            total_elems = data.size
+            total_element_count = data.size
 
         if not fmt_code:
             raise ValueError("Invalid format code for scalar data")
 
-        total_bytes += struct.calcsize(fmt_code) * total_elems
+        total_bytes += struct.calcsize(fmt_code) * total_element_count
 
     return total_bytes
 
 
-def write_fortran_unformatted_record(
-    data: Union[Sequence[Any], NDArray[Any]],
-    filename: Optional[str] = None,
-    file: Optional[BinaryIO] = None,
-    endian: StructEndian = StructEndian.BIG,
-    fmt: Union[StructFormats, Sequence[StructFormats]] = StructFormats.INT32,
-    append: bool = True,
-) -> int:
+def write_fortran_unformatted_record(data: Union[Sequence[Any], NDArray[Any]],
+                                     filename: Optional[str] = None,
+                                     file: Optional[BinaryIO] = None,
+                                     endian: StructEndian = StructEndian.BIG,
+                                     fmt: Union[StructFormats, Sequence[StructFormats]] = StructFormats.INT32,
+                                     append: bool = True,) -> int:
     """
-    This helper packs `data` according to `fmt`, writes a leading 4-byte
-    length marker, the packed payload and a trailing length marker to
-    either an opened file-like object or to a path specified by
-    `filename`. It supports scalar formats, per-element format lists and
-    variable-length character sequences.
+    This function writes a sequence of data elements to a file in the style of Fortran unformatted records, which consist of a leading record size, the packed data payload, and a trailing record size. The function calculates the payload size based on the provided data and struct format(s), packs the data accordingly, and writes it to the specified file or filename. It supports both scalar formats and per-element format lists, as well as character fields with appropriate length handling. The function also allows for appending to existing files when a filename is provided. If a file handle is provided directly, it will be used for writing without opening or closing it within the function. The function returns a status code indicating success or failure of the write operation. 
 
     Parameters:
-        data (Sequence): Sequence of values (or a numpy array) to write.
-        filename (Optional[str]): Path to open for writing (if provided).
-        file (Optional[BinaryIO]): Open file-like object to write into.
-        endian (StructEndian): Endianness to use for struct packing.
-        fmt (Union[StructFormats, Sequence[StructFormats]]): Format code(s) describing how to pack `data`.
-        append (bool): If True and `filename` is provided, open in append mode; otherwise overwrite.
+        data (Union[Sequence[Any], NDArray[Any]]): The sequence of data elements (or a numpy array) to be written as a Fortran unformatted record.
+        filename (Optional[str]): The name of the file to write to. If `None`, a file handle must be provided.
+        file (Optional[BinaryIO]): An open binary file handle to write to. If `None`, a filename must be provided.
+        endian (StructEndian): The endianness to use for packing the data (default is big-endian).
+        fmt (Union[StructFormats, Sequence[StructFormats]]): The struct format code(s) describing how each element in `data` will be packed. This can be a single `StructFormats` value applied to all elements or a sequence of `StructFormats` values corresponding to each element (default is `INT32`).
+        append (bool): Whether to append to the file if a filename is provided (default is `True`). This parameter is ignored if a file handle is provided. 
 
     Returns:
-        int: Status code (0 on success, non-zero on failure).
+        int: 0 on success, non-zero on failure (e.g., if neither filename nor file handle is provided). 
     """
     if filename is not None:
         file = open(filename, ("a" if append else "w") + "b")
@@ -156,13 +143,6 @@ def write_fortran_unformatted_record(
         raise ValueError("No filename or file handle provided")
 
     payload_size = fortran_record_size(data, fmt)
-
-    try:
-        fmt_repr = fmt if isinstance(fmt, Iterable) else fmt.value
-    except Exception:
-        fmt_repr = str(fmt)
-
-    # print(f'[intgen-debug] write_fortran_unformatted_record: payload_size={payload_size} fmt={fmt_repr}')
 
     file.write(struct.pack(endian.value + StructFormats.UINT32.value, payload_size))
     is_iterable = isinstance(fmt, Iterable)
@@ -172,30 +152,30 @@ def write_fortran_unformatted_record(
         fmt_code = fmt.value
 
     if fmt_code == StructFormats.ARRCHAR.value or fmt_code == StructFormats.PCHAR.value or is_iterable:
-        for i, element in enumerate(data):
+        for record_index, record_element in enumerate(data):
             if is_iterable:
-                fmt_code = fmt[i].value
+                fmt_code = fmt[record_index].value
 
-            current_fmt: str = fmt_code if fmt_code is not None else ''
+            current_format_code: str = fmt_code if fmt_code is not None else ''
 
-            if isinstance(element, str):
-                pack_fmt = endian.value + str(len(element)) + current_fmt
-                file.write(struct.pack(pack_fmt, element.encode('utf-8')))
+            if isinstance(record_element, str):
+                pack_format_string = endian.value + str(len(record_element)) + current_format_code
+                file.write(struct.pack(pack_format_string, record_element.encode('utf-8')))
             else:
-                file.write(struct.pack(endian.value + current_fmt, element))
+                file.write(struct.pack(endian.value + current_format_code, record_element))
     else:
         if np is not None and isinstance(data, np.ndarray):
-            dtype_sub = fmt.to_dtype()
+            numpy_dtype_suffix = fmt.to_dtype()
 
-            if not dtype_sub:
+            if not numpy_dtype_suffix:
                 raise ValueError('Format does not map to a numpy dtype')
 
-            assert dtype_sub is not None
+            assert numpy_dtype_suffix is not None
 
-            dtype_sub_str: str = dtype_sub
-            dtype_str = endian.value + dtype_sub_str
-            arr_bytes = np.asfortranarray(data, dtype=dtype_str).tobytes()
-            file.write(arr_bytes)
+            numpy_dtype_suffix_str: str = numpy_dtype_suffix
+            numpy_dtype_string = endian.value + numpy_dtype_suffix_str
+            packed_array_bytes = np.asfortranarray(data, dtype=numpy_dtype_string).tobytes()
+            file.write(packed_array_bytes)
         else:
             if not fmt_code:
                 raise ValueError('Invalid format code for packing scalar sequence')
@@ -203,8 +183,8 @@ def write_fortran_unformatted_record(
             assert fmt_code is not None
 
             fmt_code_str: str = fmt_code
-            base_struct = struct.Struct(endian.value + str(len(data)) + fmt_code_str)
-            file.write(base_struct.pack(*data))
+            packed_struct = struct.Struct(endian.value + str(len(data)) + fmt_code_str)
+            file.write(packed_struct.pack(*data))
 
     file.write(struct.pack(endian.value + StructFormats.UINT32.value, payload_size))
 
@@ -214,120 +194,106 @@ def write_fortran_unformatted_record(
 
 
 class BinaryWriter:
-    """
-    The `BinaryWriter` manages an open output file and provides
-    `write_next_met_field` to append fields in the WPS binary format. It
-    centralizes file handling and Fortran-style record writing so callers
-    only need to supply field metadata and the data slab.
-    """
+    """ Define a writer class for intermediate binary output files in WPS format. """
 
-    def __init__(self, prefix: str, datestr: str, outdir: Optional[str] = None) -> None:
+    def __init__(self: "BinaryWriter", 
+                 prefix: str, 
+                 datestr: str, 
+                 outdir: Optional[str] = None) -> None:
         """
-        The constructor composes a filename from `prefix` and `datestr` and
-        opens a writable binary file handle. When `outdir` is provided the
-        directory is created if necessary and the file is placed there. The
-        caller is responsible for calling `close()` when finished.
+        This constructor initializes a `BinaryWriter` instance by constructing the output filename from the provided prefix and date string, optionally placing it in a specified output directory. It ensures that the output directory exists by creating it if necessary, and then opens a file handle for writing in binary mode. The constructed filename follows the convention of combining the prefix and date string with a colon separator. The file handle is stored as an instance variable for use in subsequent write operations. 
 
         Parameters:
-            prefix (str): Prefix used to construct the output filename.
-            datestr (str): Date string component for the filename.
-            outdir (Optional[str]): Optional directory to place the output file in; directory will be created if it does not exist.
+            prefix (str): The prefix to use in the output filename, typically indicating the type of data or field being written.
+            datestr (str): The date string to include in the output filename, often representing the timestamp of the data.
+            outdir (Optional[str]): An optional directory path where the output file should be placed. If `None`, the file will be created in the current working directory.
 
         Returns:
-            None: Initializes and opens the underlying file handle.
+            None
         """
         self.prefix = prefix
         self.datestr = datestr
-        out_filename = prefix.strip() + ":" + datestr.strip()
+        output_filepath = prefix.strip() + ":" + datestr.strip()
 
         if outdir:
             os.makedirs(outdir, exist_ok=True)
-            out_filename = os.path.join(outdir, os.path.basename(out_filename))
+            output_filepath = os.path.join(outdir, os.path.basename(output_filepath))
 
-        self.file_handle = open(out_filename, "wb")
+        self.file_handle = open(output_filepath, "wb")
 
-    def close(self) -> None:
+    def close(self: "BinaryWriter") -> None:
         """
-        This method attempts to close the open file and suppresses any
-        exceptions raised during close to make shutdown sequences robust.
+        This method closes the underlying file handle associated with the `BinaryWriter` instance. It is designed to be called when the writer is no longer needed to ensure that system resources are properly released. The method includes error handling to silently ignore any exceptions that may occur during the close operation, which can be useful in cases where the file may have already been closed or if there are issues with the file system. 
 
         Parameters:
             None
 
         Returns:
-            None: Closes the underlying file handle if possible.
+            None
         """
         try:
             self.file_handle.close()
         except Exception:
             pass
 
-    def write_next_met_field(
-        self,
-        version: int,
-        nx: int,
-        ny: int,
-        projection_input: object,
-        forecast_lead: float,
-        level_value: float,
-        start_latitude: float,
-        start_longitude: float,
-        start_i_index: float,
-        start_j_index: float,
-        delta_latitude: float,
-        delta_longitude: float,
-        grid_dx: float,
-        grid_dy: float,
-        central_longitude: float,
-        true_latitude1: float,
-        true_latitude2: float,
-        earth_radius: float,
-        wind_grid_relative_flag: int,
-        field_code: str,
-        header_date: str,
-        units: str,
-        map_source: str,
-        description: str,
-        data_slab: Any,
-    ) -> int:
+    def write_next_met_field(self: "BinaryWriter",
+                             version: int,
+                             nx: int,
+                             ny: int,
+                             projection_input: object,
+                             forecast_lead: float,
+                             level_value: float,
+                             start_latitude: float,
+                             start_longitude: float,
+                             start_i_index: float,
+                             start_j_index: float,
+                             delta_latitude: float,
+                             delta_longitude: float,
+                             grid_dx: float,
+                             grid_dy: float,
+                             central_longitude: float,
+                             true_latitude1: float,
+                             true_latitude2: float,
+                             earth_radius: float,
+                             wind_grid_relative_flag: int,
+                             field_code: str,
+                             header_date: str,
+                             units: str,
+                             map_source: str,
+                             description: str,
+                             data_slab: Any,) -> int:
         """
-        This method composes the WPS primary header and projection-specific
-        metadata and writes them together with the provided data slab using
-        Fortran-style unformatted records. The function supports multiple
-        projection types and delegates the low-level packing to
-        `write_fortran_unformatted_record`.
+        This method writes a single MET field to the output file in the WPS binary format, including the necessary headers and metadata. It takes a comprehensive set of parameters that describe the grid dimensions, projection information, forecast lead time, vertical level, starting location, grid spacing, field code, header information, and the data slab itself. The method constructs the appropriate headers based on the provided parameters, handles projection details using the `Projection` class when necessary, and writes the data slab as a Fortran unformatted record. It also includes error handling for unrecognized format versions and ensures that the file is properly flushed after writing. 
 
         Parameters:
-            version (int): WPS binary format version (e.g. 5).
-            nx (int): Number of grid points in x-direction.
-            ny (int): Number of grid points in y-direction.
-            projection_input (object): Either a `Projection` instance or a legacy
-                numeric/enum code (int/str) which will be mapped to a
-                `Projection` via `projection_mapping`.
-            forecast_lead (float): Forecast lead time value.
-            level_value (float): Vertical level value.
-            start_latitude (float): Starting latitude for the grid/projection.
-            start_longitude (float): Starting longitude for the grid/projection.
-            start_i_index (float): Starting I index (1.0 for SW corner semantics).
-            start_j_index (float): Starting J index.
-            delta_latitude (float): Latitude increment.
-            delta_longitude (float): Longitude increment.
-            grid_dx (float): Grid spacing in x for projected grids.
-            grid_dy (float): Grid spacing in y for projected grids.
-            central_longitude (float): Central longitude used by some projections.
-            true_latitude1 (float): First true latitude parameter.
-            true_latitude2 (float): Second true latitude parameter.
-            earth_radius (float): Earth radius used for projection math.
-            wind_grid_relative_flag (int): Wind grid relative flag.
-            field_code (str): Field code (e.g. 'GHT').
-            header_date (str): Header date string.
-            units (str): Units string for the field.
-            map_source (str): Map source string.
-            description (str): Description string for the field.
-            data_slab (Any): Data slab (sequence or numpy array) to write.
+            version (int): The format version to use for writing the field (e.g., 5).
+            nx (int): The number of grid points in the x-direction.
+            ny (int): The number of grid points in the y-direction.
+            projection_input (object): The input describing the projection, which can be a `Projection` instance or other supported formats.
+            forecast_lead (float): The forecast lead time associated with the field.
+            level_value (float): The vertical level value for the field.
+            start_latitude (float): The starting latitude of the grid.
+            start_longitude (float): The starting longitude of the grid.
+            start_i_index (float): The starting i-index for the grid (used to determine start location).
+            start_j_index (float): The starting j-index for the grid (used to determine start location).
+            delta_latitude (float): The latitude spacing between grid points.
+            delta_longitude (float): The longitude spacing between grid points.
+            grid_dx (float): The grid spacing in the x-direction.
+            grid_dy (float): The grid spacing in the y-direction.
+            central_longitude (float): The central longitude for certain projections.
+            true_latitude1 (float): The first true latitude for certain projections.
+            true_latitude2 (float): The second true latitude for certain projections.
+            earth_radius (float): The radius of the Earth to use for certain projections.
+            wind_grid_relative_flag (int): Flag indicating whether wind components are relative to the grid.
+            field_code (str): A code representing the type of field being written (e.g., "GHT" for geopotential height).
+            header_date (str): A string representing the date to include in the header, typically in a specific format and length.
+            units (str): A string representing the units of the field, to be included in the header.
+            map_source (str): A string representing the source of the map or data, to be included in the header.
+            description (str): A string providing a description of the field, to be included in the header.
+            data_slab (Any): The actual data array or slab containing the field values to be written.
 
         Returns:
-            int: 0 on success, non-zero on unrecognized format.
+            int: 0 on success, non-zero on failure (e.g., unrecognized format version). 
         """
         write_fortran_unformatted_record([version], fmt=StructFormats.INT32, file=self.file_handle)
 
@@ -338,12 +304,12 @@ class BinaryWriter:
             from ..projection import projection_mapping
 
             if isinstance(projection_input, Projection):
-                proj = projection_input
+                projection_object = projection_input
             else:
-                startloc_str = "SWCORNER" if math.isclose(start_i_index, 1.0) and math.isclose(start_j_index, 1.0) else "CENTER  "
-                proj = projection_mapping(
+                inferred_start_location = "SWCORNER" if math.isclose(start_i_index, 1.0) and math.isclose(start_j_index, 1.0) else "CENTER  "
+                projection_object = projection_mapping(
                     projection_input,
-                    startloc_str,
+                    inferred_start_location,
                     start_latitude,
                     start_longitude,
                     delta_latitude,
@@ -356,16 +322,9 @@ class BinaryWriter:
                     earth_radius,
                 )
 
-            proj_code = getattr(proj, 'proj_code', 0)
+            projection_code = getattr(projection_object, 'proj_code', 0)
 
-            startloc = None
-
-            if math.isclose(start_i_index, 1.0) and math.isclose(start_j_index, 1.0):
-                startloc = "SWCORNER"
-            else:
-                startloc = "CENTER  "
-
-            primary_args = [
+            primary_header_args = [
                 header_date.ljust(24)[0:24],
                 forecast_lead,
                 map_source.ljust(32)[0:32],
@@ -375,10 +334,10 @@ class BinaryWriter:
                 level_value,
                 nx,
                 ny,
-                proj_code,
+                projection_code,
             ]
 
-            primary_fmt = (
+            primary_header_formats = (
                 [StructFormats.ARRCHAR]
                 + [StructFormats.FP32]
                 + [StructFormats.ARRCHAR] * 4
@@ -386,26 +345,27 @@ class BinaryWriter:
                 + [StructFormats.INT32] * 3
             )
 
-            write_fortran_unformatted_record(primary_args, fmt=primary_fmt, file=self.file_handle)
+            write_fortran_unformatted_record(primary_header_args, fmt=primary_header_formats, file=self.file_handle)
 
-            vals, fmts = proj.proj_args()
-            conv_fmts = []
+            projection_arg_values, projection_arg_formats = projection_object.proj_args()
+            converted_projection_formats = []
 
-            for f in fmts:
-                if isinstance(f, str):
+            for format_entry in projection_arg_formats:
+                if isinstance(format_entry, str):
                     try:
-                        conv_fmts.append(StructFormats[f])
+                        converted_projection_formats.append(StructFormats[format_entry])
                     except KeyError:
-                        raise ValueError(f'Unknown format token from projection: {f}')
+                        raise ValueError(f'Unknown format token from projection: {format_entry}')
                 else:
-                    conv_fmts.append(f)
+                    converted_projection_formats.append(format_entry)
 
-            print(f'[intgen-debug] writing proj_args ({proj.__class__.__name__}): {vals}')
-            write_fortran_unformatted_record(vals, fmt=conv_fmts, file=self.file_handle)
+            from intgen.utils import debug
+            debug('writing proj_args ({}): {}', projection_object.__class__.__name__, projection_arg_values)
+            write_fortran_unformatted_record(projection_arg_values, fmt=converted_projection_formats, file=self.file_handle)
 
-            wind_args = [wind_grid_relative_flag]
+            wind_rotation_args = [wind_grid_relative_flag]
 
-            write_fortran_unformatted_record(wind_args, fmt=StructFormats.INT32, file=self.file_handle)
+            write_fortran_unformatted_record(wind_rotation_args, fmt=StructFormats.INT32, file=self.file_handle)
             write_fortran_unformatted_record(data_slab, fmt=StructFormats.FP32, file=self.file_handle)
 
             try:
@@ -425,44 +385,41 @@ _OUTDIR = './out'
 
 def set_output_dir(path: str) -> None:
     """
-    The function updates the internal `_OUTDIR` variable and ensures the
-    path exists by creating directories as necessary. It is used by the
-    `get_intermediate_writer` factory when constructing writers.
+    This function sets the global output directory for intermediate files generated by the writers in this module. It updates the module-level variable `_OUTDIR` to the specified path and ensures that the directory exists by creating it if necessary. This allows other functions and classes in the module to reference `_OUTDIR` when determining where to write output files, providing a centralized way to manage the output location for all intermediate data. 
 
     Parameters:
-        path (str): Path to use as the global output directory.
+        path (str): The path to the directory where intermediate output files should be written. The function will create this directory if it does not already exist. 
 
     Returns:
-        None: Updates module-level state.
+        None: Sets the global output directory and ensures it exists, without returning any value. 
     """
     global _OUTDIR
     _OUTDIR = path
     os.makedirs(_OUTDIR, exist_ok=True)
 
 
-def get_intermediate_writer(kind: str = 'binary', *args, outdir: Optional[str] = None, **kwargs) -> Any:
+def get_intermediate_writer(kind: str = 'binary', 
+                            *args, 
+                            outdir: Optional[str] = None, 
+                            **kwargs) -> Any:
     """
-    Currently only the 'binary' writer (implemented by `BinaryWriter`) is
-    supported. Positional and keyword arguments are forwarded to the
-    writer constructor; when `outdir` is supplied it is forwarded to place
-    files in the requested directory.
+    This factory function returns an instance of the requested intermediate writer type based on the provided `kind` parameter. Currently, it supports only the 'binary' kind, which creates and returns an instance of the `BinaryWriter` class. The function accepts additional positional and keyword arguments that are forwarded to the constructor of the writer class, allowing for flexible instantiation based on specific needs. If an unknown `kind` is requested, the function raises a `ValueError` to indicate that the requested writer type is not recognized. 
 
     Parameters:
-        kind (str): Type of writer to create (only 'binary' is supported).
-        *args: Positional arguments forwarded to the writer constructor.
-        outdir (Optional[str]): Optional output directory for binary writer.
-        **kwargs: Keyword arguments forwarded to the writer constructor.
+        kind (str): A string indicating the type of writer to create (default is 'binary'). Currently supported values include 'binary' for `BinaryWriter`.
+        *args: Additional positional arguments to be passed to the writer's constructor.
+        outdir (Optional[str]): An optional output directory to be passed to the writer's constructor, allowing the writer to place its output files in a specific location.
+        **kwargs: Additional keyword arguments to be passed to the writer's constructor.
 
     Returns:
-        Any: Instance of the requested writer (`BinaryWriter`).
-
-    Raises:
-        ValueError: When an unknown `kind` is requested.
+        Any: An instance of the requested writer type (e.g., `BinaryWriter`) initialized with the provided arguments. 
     """
     if kind != 'binary':
         raise ValueError(f"Unknown intermediate writer kind: {kind}")
+
     if outdir is not None:
         return BinaryWriter(*args, outdir=outdir, **kwargs)
+
     return BinaryWriter(*args, **kwargs)
 
 

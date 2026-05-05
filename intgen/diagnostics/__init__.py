@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 
 """
-Diagnostic product implementations exported by `intgen.diagnostics`.
+IntGen Diagnostics Module: Package Shim and Public Exports
 
-This package contains small, focused diagnostic classes that compute derived
-fields from incoming ERA5 slabs. Examples include relative humidity, snow
-products and geopotential height. Diagnostics subclass `ProductDiagnostic`
-and call its `write_result` helper to write computed slabs to the
-intermediate file.
+This module serves as the public interface for the diagnostics subpackage of the IntGen project. It provides a centralized location for importing and managing the various components related to diagnostics, including file management, data validation, and processing utilities. The `FileManager` class is defined here to handle all file-related operations, such as constructing directory paths, ensuring directory structures, and locating downloaded files based on specified criteria. This module also includes static methods for extracting parameter short names and inferring data types from filenames, which are essential for organizing and categorizing downloaded data files. By centralizing these functionalities in a single module, we aim to simplify the import process for users of the diagnostics package and provide a clear entry point for accessing diagnostic tools and utilities. 
 
 Author: Rubaiat Islam
 Institution: Mesoscale & Microscale Meteorology Laboratory, NCAR
+Email: mrislam@ucar.edu
 Date: November 2025
+Version: 1.0.0
 """
 
 from intgen.diagnostics.snow import DiagSnow
@@ -21,6 +19,9 @@ from intgen.diagnostics.hgt import DiagHGT
 from intgen.diagnostics.pres import DiagPRES
 
 __all__ = [
-    'DiagSnow', 'DiagRH2m', 'DiagRH', 'DiagHGT',
+    'DiagSnow', 
+    'DiagRH2m', 
+    'DiagRH', 
+    'DiagHGT',
     'DiagPRES'
 ]
